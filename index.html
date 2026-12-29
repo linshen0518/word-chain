@@ -76,6 +76,28 @@ h2{font:700 20px/1.2 Fredoka,"Noto Sans TC",sans-serif;margin:24px 0 10px}
 .row{display:flex;gap:8px;justify-content:center;align-items:center;margin:14px 0;flex-wrap:wrap}
 select{min-height:44px;border-radius:12px;border:0;padding:0 12px;background:#fffaf0;color:#22160c;font-size:16px}
 .big{font:700 44px/1 Fredoka,sans-serif;color:var(--gold);margin:8px 0}
+.mean{text-align:center;margin:34px 0 0;font-size:20px;color:var(--gold);display:flex;gap:8px;justify-content:center;align-items:center;flex-wrap:wrap}
+.mean:empty{display:none}
+.mean:not(:empty)+.need{margin-top:10px}
+.mean b{font:700 24px/1 Fredoka,sans-serif;color:var(--ink)}
+.mini{border:0;border-radius:99px;min-height:40px;padding:0 14px;background:rgba(255,255,255,.14);color:var(--ink);font-size:16px;cursor:pointer}
+.mini:focus-visible,.pill:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.tag{font:700 11px/1 "Noto Sans TC",sans-serif;font-style:normal;background:var(--gold);color:#3b2412;border-radius:6px;padding:3px 5px}
+.chip[data-w]{cursor:pointer}
+.pill{border:0;border-radius:12px;min-height:44px;padding:0 14px;background:rgba(0,0,0,.25);color:var(--ink);cursor:pointer;font-size:16px}
+.pill b{color:var(--gold);font-family:Fredoka,sans-serif}
+.prog{height:14px;border-radius:99px;background:rgba(0,0,0,.35);overflow:hidden;margin:8px 0 14px}
+.prog i{display:block;height:100%;background:linear-gradient(90deg,var(--gold),#7ee0a3);border-radius:99px}
+.words{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;max-height:220px;overflow:auto;margin:10px 0}
+.words .chip{font-size:17px;padding:4px 12px}
+.credit{font-size:12px;margin-top:14px!important;opacity:.8}
+.credit a{color:var(--dim)}
+.qw{font:700 44px/1.1 Fredoka,sans-serif!important;color:var(--gold)}
+.opts{display:grid;gap:8px;margin:14px 0}
+.opts .btn{background:rgba(255,255,255,.12);box-shadow:none;color:var(--ink);font-weight:400;min-height:56px;font-size:19px}
+.opts .btn.right{background:#2f8f5f}.opts .btn.wrong{background:#a8442e}
+#qa{width:100%;font:600 26px/1 Fredoka,sans-serif;padding:12px 16px;border-radius:14px;border:3px solid transparent;background:#fffaf0;color:#22160c;text-align:center;min-height:52px}
+.fb{font-weight:700;font-size:20px;min-height:30px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -88,6 +110,7 @@ select{min-height:44px;border-radius:12px;border:0;padding:0 12px;background:#ff
       <div class="stat"><b id="count">0</b><span>接了幾個</span></div>
       <div class="stat"><b id="best">0</b><span>最高分</span></div>
     </div>
+    <button class="pill" id="bookBtn" title="多益生字本">生字本 <b id="bookN">0</b></button>
     <button class="icon" id="mus" aria-label="背景音樂開關" title="背景音樂開關"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 18.5A2.5 2.5 0 1 1 7 16V5l12-2v12.5a2.5 2.5 0 1 1-2-2.45V7.3L9 8.6z"/></svg></button>
     <input type="range" id="vol" min="0" max="100" value="45" aria-label="音樂音量">
   </div>
@@ -97,6 +120,7 @@ select{min-height:44px;border-radius:12px;border:0;padding:0 12px;background:#ff
   <section class="board">
     <p class="who" id="who">按「開始」和電腦對戰</p>
     <div class="tiles" id="tiles"></div>
+    <div class="mean" id="mean"></div>
     <p class="need" id="need">&nbsp;</p>
     <div class="timer" id="timer"><i id="bar"></i></div>
     <form id="f" autocomplete="off">
@@ -118,12 +142,24 @@ select{min-height:44px;border-radius:12px;border:0;padding:0 12px;background:#ff
 </div>
 
 <script src="common.js"></script>
+<script src="toeic.js"></script>
 <script>
 {
 const $=id=>document.getElementById(id);
 const RARE=new Set('xqzjvuky'.split(''));
 const GOOD=new Set('sctpdmbafrlhgwe'.split(''));/* 好接的結尾字母 */
-const DIFF={relax:{t:0,name:'輕鬆',hints:99},easy:{t:30,name:'簡單',hints:10},normal:{t:20,name:'普通',hints:5},hard:{t:12,name:'困難',hints:3}};
+const DIFF={relax:{t:0,name:'輕鬆',hints:99},easy:{t:30,name:'簡單',hints:10},normal:{t:20,name:'普通',hints:5},hard:{t:12,name:'困難',hints:3},toeic:{t:0,name:'多益',hints:99,note:'，學多益單字'}};
+/* 多益字表（toeic.js，依 TSL 頻率排序） */
+const TOE=typeof TOEIC==='object'?TOEIC:{}, TL=Object.keys(TOE), TRANK=new Map(TL.map((w,i)=>[w,i]));
+const isT=w=>TRANK.has(w);
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+let book=load('wc-book',{}), learned=new Set(load('wc-learned',[]));
+const saveBook=()=>{save('wc-book',book);save('wc-learned',[...learned]);$('bookN').textContent=Object.keys(book).length;};
+const addBook=w=>{if(isT(w)&&!(w in book)){book[w]=0;saveBook();}};
+const toeic=()=>st.diff==='toeic';
+function speak(w){try{if(!('speechSynthesis' in window))return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(w);u.lang='en-US';u.rate=.85;const v=speechSynthesis.getVoices().find(v=>/^en[-_]US/i.test(v.lang));if(v)u.voice=v;speechSynthesis.speak(u);}catch(e){}}
+const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
 /* 電腦出題與提示不用的字：縮寫、人名地名、品牌、不適合的字（玩家自己打仍然算對） */
 const NOPE=new Set(('jan feb mar apr jun jul aug sep sept oct nov dec mon tue wed thu fri sat usa tel est iii prev int etc las pst sub sec del des lcd ave con gnu lib der ref iso misc sci med abc biz asp exp lbs mph def epa org hist cst reg pci mod mit sri lan aud blvd hrs cal rpm mhz lat ieee corp rev mrs ext aka dir eng chi ins opt doc avg rom acc gps qty que inc com pro pre non anti para semi fax faq info pics pic zip var null diff unix const devel admin specs ing thou goto dont multi lite inter micro ultra amp vat res seq '+
 'pee babe babes gay teen teens sexual naked breast fetish thongs hairy shaved mature porn adult adults dating casino poker gratis sex sexy nude '+
@@ -132,12 +168,13 @@ const NOPE=new Set(('jan feb mar apr jun jul aug sep sept oct nov dec mon tue we
 'ohio iowa utah iran iraq rome arab nasa kong hong peru cuba asia york san texas london canada china france europe india japan africa mexico italy spain boston paris jersey vegas kansas israel oregon hawaii dakota diego dallas alaska korea austin miami wales brazil sydney maine sweden nevada denver czech idaho oxford taiwan greece guinea egypt norway puerto poland tampa berlin dublin sierra santa costa').split(' '));
 const RANK=new Map(COMMON.map((w,i)=>[w,i]));
 const rk=w=>RANK.has(w)?RANK.get(w):1e9;
-const gentle=()=>st.diff==='relax'||st.diff==='easy';
+const gentle=()=>st.diff==='relax'||st.diff==='easy'||st.diff==='toeic';
 let DICT=new Set(COMMON), dictReady=false;
 let st={chain:[],score:0,hints:10,diff:'relax',playing:false,turn:'none'};
 let best=0, left=0, total=15, lastFrame=0, raf=0, lastTick=0;
 try{best=+localStorage.getItem('wc-best')||0}catch(e){}
 $('best').textContent=best;
+$('bookN').textContent=Object.keys(book).length;
 
 /* ---------- 字典 ---------- */
 (async()=>{
@@ -213,7 +250,9 @@ function render(){
   $('count').textContent=st.chain.filter(x=>x.by==='you').length;
   $('hint').textContent=st.hw?'再給一個字母':st.hints>=99?'提示':`提示 (${st.hints})`;
   $('skip').hidden=!gentle();
-  $('chain').innerHTML=st.chain.length?st.chain.map(x=>`<span class="chip ${x.by}"><span><u>${x.w[0]}</u>${x.w.slice(1)}</span><em>${x.by==='you'?'你':'電腦'}</em></span>`).join(''):'<span class="empty">還沒開始</span>';
+  const showT=toeic()&&last&&isT(last.w);
+  $('mean').innerHTML=showT?`<span><b>${last.w}</b>　${TOE[last.w]}</span><button class="mini" type="button" data-act="say" aria-label="再念一次">🔊 念</button><button class="mini" type="button" data-act="star">${last.w in book?'★ 在生字本':'☆ 加入生字本'}</button>`:'';
+  $('chain').innerHTML=st.chain.length?st.chain.map(x=>{const t=toeic()&&isT(x.w);return `<span class="chip ${x.by}"${t?` data-w="${x.w}" title="${TOE[x.w]}"`:''}><span><u>${x.w[0]}</u>${x.w.slice(1)}</span>${t?'<i class="tag">多益</i>':''}<em>${x.by==='you'?'你':'電腦'}</em></span>`;}).join(''):'<span class="empty">還沒開始</span>';
   const yours=st.playing&&st.turn==='you';
   ['w','go','hint','skip'].forEach(id=>$(id).disabled=!yours);
   $('hint').disabled=!yours||(st.hints<1&&!st.hw)||(st.hw&&st.hl>=st.hw.length);
@@ -223,6 +262,11 @@ function say(t,cls=''){$('msg').textContent=t;$('msg').className='msg '+cls;}
 const firstTier=(cands,tiers)=>{for(const f of tiers){const c=cands.filter(f);if(c.length)return c;}return cands;};
 function cpuPick(letter,avoid){
   const ok=w=>w[0]===letter&&!used(w)&&w!==avoid&&!NOPE.has(w)&&w.length>=(gentle()?4:3);
+  if(toeic()){
+    /* 多益模式：優先出多益字，結尾好接的、短一點的先 */
+    const tc=TL.filter(ok);
+    if(tc.length) return pickOne(firstTier(tc,[w=>w.length<=8&&GOOD.has(w.slice(-1))&&TRANK.get(w)<800,w=>w.length<=9&&GOOD.has(w.slice(-1)),w=>!RARE.has(w.slice(-1))]));
+  }
   let cands=COMMON.filter(ok);
   if(!cands.length&&dictReady){for(const w of DICT){if(ok(w)&&w.length>=4&&w.length<=8)cands.push(w);if(cands.length>300)break;}}
   if(!cands.length) return null;
@@ -233,9 +277,11 @@ function cpuPick(letter,avoid){
   }
   if(st.diff==='normal') cands=firstTier(cands,[w=>!RARE.has(w.slice(-1))]);
   if(st.diff==='hard'){const mean=cands.filter(w=>RARE.has(w.slice(-1)));if(mean.length&&Math.random()<.5)cands=mean;}
-  return cands[Math.floor(Math.random()*cands.length)];
+  return pickOne(cands);
 }
+const pickOne=a=>a[Math.floor(Math.random()*a.length)];
 function firstWord(avoid){
+  if(toeic()){const t=TL.filter(w=>TRANK.get(w)<600&&w.length>=4&&w.length<=7&&GOOD.has(w.slice(-1))&&w!==avoid&&!NOPE.has(w));if(t.length)return pickOne(t);}
   const c=COMMON.filter(w=>rk(w)<1500&&w.length>=4&&w.length<=5&&GOOD.has(w.slice(-1))&&w!==avoid&&!NOPE.has(w));
   return c[Math.floor(Math.random()*c.length)];
 }
@@ -246,7 +292,7 @@ function cpuTurn(){
     if(!st.playing) return;
     const w=cpuPick(need());
     if(!w){st.score+=20;sfx.win();return over('電腦接不下去了！你贏了，加 20 分');}
-    st.chain.push({w,by:'cpu'}); sfx.cpu();
+    st.chain.push({w,by:'cpu'}); sfx.cpu(); if(toeic()&&isT(w)) speak(w);
     $('who').textContent='電腦接了 '+w.toUpperCase();
     yourTurn();
   },700+Math.random()*600);
@@ -276,9 +322,11 @@ $('f').addEventListener('submit',e=>{
   if(w[0]!==need()) return bad(`要用 ${need().toUpperCase()} 開頭喔`);
   if(used(w)) return bad('這個字已經用過了');
   if(!DICT.has(w)) return bad(dictReady?'字典裡找不到這個字，檢查一下拼字':'字典還在載入，先用常見單字');
-  const pts=w.length+(w.length>=7?5:0)+(total&&Math.ceil(left)>=total-3?2:0);
+  const tw=toeic()&&isT(w);
+  const pts=(w.length+(w.length>=7?5:0)+(total&&Math.ceil(left)>=total-3?2:0))*(tw?2:1);
   st.score+=pts; st.chain.push({w,by:'you'}); sfx.ok();
-  say(`${w.toUpperCase()}，+${pts} 分`+(w.length>=7?'（長字加分）':''),'ok');
+  if(tw&&w!==st.hw&&!(w in book)){learned.add(w);saveBook();} /* 自己想出來的多益字算學會 */
+  say(`${w.toUpperCase()}，+${pts} 分`+(tw?`（多益字 ×2：${TOE[w]}）`:w.length>=7?'（長字加分）':''),'ok');
   cpuTurn();
 });
 $('hint').addEventListener('click',()=>{
@@ -287,16 +335,26 @@ $('hint').addEventListener('click',()=>{
   if(!st.hw){
     /* 同一回合第一次按：挑一個常見的短字，先給前兩個字母 */
     if(st.hints<1) return;
+    if(toeic()){
+      /* 多益模式：先給中文意思，再按才給字母 */
+      const tp=TL.filter(x=>x[0]===need()&&!used(x)&&!NOPE.has(x)&&x.length<=9);
+      if(tp.length){
+        const p=tp.slice(0,40);
+        st.hw=pickOne(p); st.hl=0; addBook(st.hw);
+        say(`提示：意思是「${TOE[st.hw]}」，${st.hw.length} 個字母（已放進生字本）`);
+        render(); $('w').focus(); return;
+      }
+    }
     const pool=COMMON.filter(x=>x[0]===need()&&!used(x)&&!NOPE.has(x));
     if(!pool.length) return say('沒有提示可以給了');
     const easy=pool.filter(x=>x.length>=3&&x.length<=6).slice(0,30);
     const p=easy.length?easy:pool.slice(0,30);
     st.hw=p[Math.floor(Math.random()*p.length)]; st.hl=Math.min(2,st.hw.length);
     cost=total?2:0; if(st.hints<99) st.hints--; st.score=Math.max(0,st.score-cost);
-  } else st.hl=Math.min(st.hw.length,st.hl+1); /* 再按：多給一個字母，不另外扣分 */
-  const h=st.hw;
-  if(st.hl>=h.length) say(`答案是 ${h.toUpperCase()}，照著打就可以`);
-  else say(`提示：${h.slice(0,st.hl).toUpperCase()}${'＿'.repeat(h.length-st.hl)}（${h.length} 個字母${cost?'，扣 2 分':''}）`);
+  } else st.hl=Math.min(st.hw.length,Math.max(2,st.hl+1)); /* 再按：多給一個字母，不另外扣分 */
+  const h=st.hw, m=toeic()&&isT(h)?`「${TOE[h]}」`:'';
+  if(st.hl>=h.length){say(`答案是 ${h.toUpperCase()}${m}，照著打就可以`); if(m) speak(h);}
+  else say(`提示：${m}${h.slice(0,st.hl).toUpperCase()}${'＿'.repeat(h.length-st.hl)}（${h.length} 個字母${cost?'，扣 2 分':''}）`);
   render(); $('w').focus();
 });
 $('skip').addEventListener('click',()=>{
@@ -305,7 +363,7 @@ $('skip').addEventListener('click',()=>{
   const old=st.chain.pop(), prev=st.chain[st.chain.length-1];
   const w=prev?cpuPick(prev.w.slice(-1),old.w):firstWord(old.w);
   if(!w){st.chain.push(old);return say('沒有別的字可以換了');}
-  st.chain.push({w,by:'cpu'}); sfx.cpu();
+  st.chain.push({w,by:'cpu'}); sfx.cpu(); if(toeic()&&isT(w)) speak(w);
   $('who').textContent='電腦換成 '+w.toUpperCase();
   say('換一題了，慢慢想');
   yourTurn();
@@ -316,7 +374,7 @@ function startGame(){
   st={chain:[],score:0,hints:DIFF[diff].hints,diff,playing:true,turn:'cpu'};
   $('ov').hidden=true; say('');
   const w=firstWord();
-  st.chain.push({w,by:'cpu'});
+  st.chain.push({w,by:'cpu'}); if(toeic()&&isT(w)) speak(w);
   $('who').textContent='電腦先出：'+w.toUpperCase();
   yourTurn();
 }
@@ -335,15 +393,100 @@ function over(reason){
     ${diffRow()}
     <button class="btn" id="start">再玩一次</button>`);
 }
-function diffRow(){return `<div class="row"><label for="diff">難度</label><select id="diff">${Object.entries(DIFF).map(([k,v])=>`<option value="${k}"${k===st.diff?' selected':''}>${v.name}（${v.t?'每回合 '+v.t+' 秒':'不計時'}）</option>`).join('')}</select></div>`;}
-function card(html){$('card').innerHTML=html;$('ov').hidden=false;$('start').addEventListener('click',startGame);$('start').focus();}
+function diffRow(){return `<div class="row"><label for="diff">難度</label><select id="diff">${Object.entries(DIFF).filter(([k])=>k!=='toeic'||TL.length).map(([k,v])=>`<option value="${k}"${k===st.diff?' selected':''}>${v.name}（${v.t?'每回合 '+v.t+' 秒':'不計時'}${v.note||''}）</option>`).join('')}</select></div>`;}
+function card(html){$('card').innerHTML=html;$('ov').hidden=false;$('start')?.addEventListener('click',startGame);($('start')||$('card').querySelector('input,button'))?.focus();}
+const CREDIT='<p class="credit">多益字表：<a href="https://www.newgeneralservicelist.com/toeic-service-list" target="_blank" rel="noopener">TOEIC Service List</a>（Browne &amp; Culligan，CC BY-SA 4.0）</p>';
+
+/* ---------- 多益生字本與複習 ---------- */
+let quiz=null;
+function bookCard(){
+  const ws=Object.keys(book), pct=TL.length?learned.size/TL.length*100:0;
+  card(`<h3>多益生字本</h3>
+    <p>已學會 <b style="color:var(--gold)">${learned.size}</b> / ${TL.length} 個多益單字</p>
+    <div class="prog"><i style="width:${Math.max(pct,learned.size?1:0)}%"></i></div>
+    <p>${ws.length?`生字本裡有 ${ws.length} 個字，每個字複習答對 3 次就畢業`:'目前沒有生字。玩「多益」模式時，按提示或按「☆ 加入生字本」的字會放進來'}</p>
+    ${ws.length?`<div class="words">${ws.map(w=>`<span class="chip" data-w="${w}">${w}<em>${TOE[w]||''}</em></span>`).join('')}</div>`:''}
+    <div class="row">${ws.length?'<button class="btn" id="rev">開始複習</button>':''}<button class="btn ghost" id="close">${st.playing?'回到遊戲':'關閉'}</button></div>
+    ${CREDIT}`);
+  $('rev')?.addEventListener('click',startQuiz);
+  $('close').addEventListener('click',closeCard);
+}
+function closeCard(){
+  speechSynthesis?.cancel?.();
+  if(st.playing){$('ov').hidden=true;$('w').focus();}
+  else if(st.chain.length) over('遊戲結束'); else intro();
+}
+function startQuiz(){quiz={ws:shuffle(Object.keys(book)).slice(0,10),i:0,ok:0};askQ();}
+function askQ(){
+  const q=quiz;
+  if(q.i>=q.ws.length){
+    card(`<h3>複習完成</h3><div class="big">${q.ok} / ${q.ws.length}</div><p>答對 ${q.ok} 題，已學會 ${learned.size} / ${TL.length} 個多益單字</p>
+      <div class="row">${Object.keys(book).length?'<button class="btn" id="rev">再複習一次</button>':''}<button class="btn ghost" id="back">回生字本</button></div>`);
+    $('rev')?.addEventListener('click',startQuiz); $('back').addEventListener('click',bookCard); return;
+  }
+  const w=q.ws[q.i], head=`<p>第 ${q.i+1} / ${q.ws.length} 題</p>`;
+  if(Math.random()<.5){
+    /* 英翻中：四選一 */
+    const others=shuffle(TL.filter(x=>x!==w&&TOE[x]!==TOE[w])).slice(0,3);
+    const opts=shuffle([w,...others]);
+    card(`${head}<h3 class="qw">${w}</h3><button class="mini" id="sayq">🔊 再念一次</button>
+      <div class="opts">${opts.map(o=>`<button class="btn" data-o="${o}">${TOE[o]}</button>`).join('')}</div>
+      <p class="fb" id="fb"></p><div class="row" id="nx"></div>`);
+    speak(w);
+    $('sayq').addEventListener('click',()=>speak(w));
+    $('card').querySelectorAll('[data-o]').forEach(b=>b.addEventListener('click',()=>{
+      $('card').querySelectorAll('[data-o]').forEach(x=>{x.disabled=true;if(x.dataset.o===w)x.classList.add('right');});
+      if(b.dataset.o!==w) b.classList.add('wrong');
+      grade(w,b.dataset.o===w);
+    }));
+  } else {
+    /* 中翻英：看意思打出單字 */
+    card(`${head}<h3>${TOE[w]}</h3><p>${w.length} 個字母，第一個是 <b style="color:var(--acc);font-family:Fredoka">${w[0].toUpperCase()}</b></p>
+      <form id="qf" autocomplete="off"><input id="qa" autocapitalize="off" spellcheck="false" aria-label="輸入英文單字"></form>
+      <div class="row" id="qb"><button class="btn" id="qgo">送出</button><button class="btn ghost" id="qno">不會</button></div>
+      <p class="fb" id="fb"></p><div class="row" id="nx"></div>`);
+    const go=giveUp=>{const a=$('qa').value.trim().toLowerCase(); if(!a&&!giveUp) return $('qa').focus(); $('qa').disabled=true; $('qb').remove(); grade(w,!giveUp&&a===w); speak(w);};
+    $('qf').addEventListener('submit',e=>{e.preventDefault();go(false);});
+    $('qgo').addEventListener('click',()=>go(false));
+    $('qno').addEventListener('click',()=>go(true));
+  }
+}
+function grade(w,right){
+  let t;
+  if(right){
+    book[w]=(book[w]||0)+1; quiz.ok++; sfx.ok();
+    if(book[w]>=3){delete book[w];learned.add(w);t=`答對！${w} 畢業了，算學會一個`;}
+    else t=`答對！${w}：${TOE[w]}（再答對 ${3-book[w]} 次畢業）`;
+  } else {
+    if(w in book) book[w]=0; sfx.bad();
+    t=`答案是 ${w}：${TOE[w]}`;
+  }
+  saveBook();
+  $('fb').textContent=t; $('fb').style.color=right?'#7ee0a3':'#ffb199';
+  $('nx').innerHTML=`<button class="btn" id="next">${quiz.i+1<quiz.ws.length?'下一題':'看結果'}</button>`;
+  $('next').addEventListener('click',()=>{quiz.i++;askQ();}); $('next').focus();
+}
+$('bookBtn').addEventListener('click',()=>{
+  if(st.playing&&total) return say('計時中不能打開生字本，玩完再看','no');
+  audio(); bookCard();
+});
+$('mean').addEventListener('click',e=>{
+  const a=e.target.closest('[data-act]'); if(!a) return;
+  const last=st.chain[st.chain.length-1]; if(!last) return;
+  if(a.dataset.act==='say') speak(last.w);
+  else{ if(last.w in book) return; addBook(last.w); say(`已把 ${last.w.toUpperCase()} 放進生字本`,'ok'); render(); }
+});
+const tapWord=e=>{const c=e.target.closest('[data-w]'); if(!c) return; speak(c.dataset.w); if(!$('ov').hidden) return; say(`${c.dataset.w.toUpperCase()}：${TOE[c.dataset.w]}`);};
+$('chain').addEventListener('click',tapWord);
+$('card').addEventListener('click',e=>{if(e.target.closest('.words [data-w]')) tapWord(e);});
 function intro(){
   card(`<h3>英文單字接龍</h3>
     <p>跟成語接龍一樣，用上一個字的<b style="color:var(--acc)">最後一個字母</b>開頭</p>
     <div class="demo">${['app','l','e'].join('').split('').map((c,i,a)=>`<div class="t${i===a.length-1?' last':''}">${c}</div>`).join('')}<span style="align-self:center;padding:0 6px">→</span>${'egg'.split('').map(c=>`<div class="t">${c}</div>`).join('')}</div>
-    <ol><li>和電腦輪流接，單字至少 3 個字母，不能重複</li><li>越長分數越高，7 個字母以上加 5 分</li><li>想不出來就按「提示」，多按幾次會多給字母，最後直接給答案</li><li>字母太難接就按「換一題」，電腦會換一個字</li><li>「輕鬆」不計時、提示不限次數，慢慢想</li></ol>
+    <ol><li>和電腦輪流接，單字至少 3 個字母，不能重複</li><li>越長分數越高，7 個字母以上加 5 分</li><li>想不出來就按「提示」，多按幾次會多給字母，最後直接給答案</li><li>字母太難接就按「換一題」，電腦會換一個字</li><li>「輕鬆」不計時、提示不限次數，慢慢想</li>${TL.length?'<li>「多益」電腦出多益單字並念給你聽，你接到多益字分數 ×2；不會的字收進右上角「生字本」複習</li>':''}</ol>
     ${diffRow()}
-    <button class="btn" id="start">開始（音樂會一起播放）</button>`);
+    <button class="btn" id="start">開始（音樂會一起播放）</button>
+    ${TL.length?CREDIT:''}`);
 }
 
 /* 重新整理時保留進行中的遊戲 */
