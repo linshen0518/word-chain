@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>英文單字接龍</title>
+<meta name="claude:search" content="英文單字接龍遊戲，像成語接龍一樣，下一個英文單字要用上一個單字的最後一個字母開頭。玩家和電腦輪流接，有不計時的輕鬆模式、三種倒數難度、分數和提示，字體偏大，並有程式即時合成的背景音樂與音效。畫面是綠色牌桌上的木頭字母牌。Word chain, last letter game, Shiritori in English.">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#17513d">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="單字接龍">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&family=Noto+Sans+TC:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--felt:#17513d;--felt2:#0f3b2c;--wood:#f0c98a;--wood2:#d9a85f;--ink:#fffaf0;--dim:#b9d6c6;--acc:#ff6b4a;--gold:#ffd166}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;color-scheme:dark;background:radial-gradient(120% 90% at 50% 0%,#1f6a50 0%,var(--felt) 45%,var(--felt2) 100%) fixed;color:var(--ink);font:18px/1.6 "Noto Sans TC",system-ui,sans-serif;min-height:100vh;overflow-x:clip}
+button,input,select{font:inherit}
+header{max-width:900px;margin:0 auto;padding:16px 16px 0;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+h1{font:700 clamp(28px,6vw,42px)/1.05 Fredoka,"Noto Sans TC",sans-serif;margin:0;display:flex;align-items:center;gap:10px}
+h1 small{font:500 15px/1 "Noto Sans TC",sans-serif;color:var(--dim)}
+.stats{display:flex;gap:8px;flex-wrap:wrap}
+.stat{background:rgba(0,0,0,.25);border-radius:12px;padding:6px 12px;text-align:center}
+.stat b{display:block;font:700 22px/1.1 Fredoka,sans-serif;color:var(--gold)}
+.stat span{font-size:13px;color:var(--dim)}
+main{max-width:900px;margin:0 auto;padding:12px 16px 40px}
+.board{background:rgba(0,0,0,.18);border:2px solid rgba(255,255,255,.08);border-radius:24px;padding:20px 16px;box-shadow:inset 0 2px 30px rgba(0,0,0,.35)}
+.who{font-size:14px;color:var(--dim);text-align:center;margin:0 0 8px;min-height:22px}
+.tiles{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;min-height:76px;align-items:center}
+.t{width:clamp(38px,9vw,60px);aspect-ratio:1;border-radius:10px;background:linear-gradient(160deg,var(--wood),var(--wood2));color:#3b2412;font:700 clamp(22px,5.5vw,36px)/1 Fredoka,sans-serif;display:grid;place-items:center;box-shadow:0 4px 0 #9a6a2c,0 8px 14px rgba(0,0,0,.35);text-transform:uppercase;position:relative;animation:pop .35s both}
+.t.last{background:linear-gradient(160deg,#ffb199,var(--acc));color:#fff;box-shadow:0 4px 0 #b23d22,0 8px 14px rgba(0,0,0,.35)}
+.t.last::after{content:"接這個";position:absolute;bottom:-26px;font:700 12px/1 "Noto Sans TC",sans-serif;color:var(--acc);white-space:nowrap}
+@keyframes pop{from{transform:translateY(-14px) scale(.7);opacity:0}}
+.need{text-align:center;margin:34px 0 10px;font-size:20px}
+.need b{font:700 26px/1 Fredoka,sans-serif;color:var(--acc);text-transform:uppercase;padding:0 4px}
+.timer{height:12px;border-radius:99px;background:rgba(0,0,0,.35);overflow:hidden;margin:0 auto 14px;max-width:560px}
+.timer i{display:block;height:100%;width:100%;background:linear-gradient(90deg,var(--gold),#7ee0a3);border-radius:99px;transform-origin:left}
+.timer.low i{background:var(--acc)}
+form{display:flex;gap:8px;max-width:560px;margin:0 auto;flex-wrap:wrap}
+#w{flex:1 1 200px;font:600 26px/1 Fredoka,sans-serif;letter-spacing:1px;padding:12px 16px;border-radius:14px;border:3px solid transparent;background:#fffaf0;color:#22160c;text-transform:lowercase;min-height:52px}
+#w:focus{outline:none;border-color:var(--gold)}
+#w.bad{animation:shake .4s;border-color:var(--acc)}
+@keyframes shake{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
+.btn{border:0;border-radius:14px;padding:0 20px;min-height:52px;font-weight:700;cursor:pointer;background:var(--acc);color:#fff;box-shadow:0 4px 0 #b23d22}
+.btn:active{transform:translateY(3px);box-shadow:0 1px 0 #b23d22}
+.btn.ghost{background:rgba(255,255,255,.12);box-shadow:none;color:var(--ink)}
+.btn:focus-visible,.icon:focus-visible,select:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.btn:disabled{opacity:.45;cursor:default}
+.msg{text-align:center;min-height:30px;margin:10px 0 0;font-weight:700;font-size:20px}
+.msg.ok{color:#7ee0a3}.msg.no{color:#ffb199}
+h2{font:700 20px/1.2 Fredoka,"Noto Sans TC",sans-serif;margin:24px 0 10px}
+.chain{display:flex;flex-wrap:wrap;gap:8px}
+.chip{background:rgba(0,0,0,.25);border-radius:99px;padding:6px 14px;font:600 20px/1.3 Fredoka,sans-serif;display:flex;gap:8px;align-items:center}
+.chip em{font:400 12px/1 "Noto Sans TC",sans-serif;font-style:normal;color:var(--dim)}
+.chip.you{background:rgba(255,209,102,.18)}
+.chip u{text-decoration:none;color:var(--acc)}
+.empty{color:var(--dim);font-size:15px}
+.ctrl{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.icon{width:44px;height:44px;border-radius:12px;border:0;background:rgba(0,0,0,.25);color:var(--ink);display:grid;place-items:center;cursor:pointer}
+.icon.off{opacity:.5}
+.icon svg{width:22px;height:22px}
+#vol{width:90px;accent-color:var(--gold)}
+.load{font-size:13px;color:var(--dim);text-align:center;margin-top:8px}
+.ov{position:fixed;inset:0;background:rgba(8,30,22,.82);display:grid;place-items:center;padding:16px;z-index:5;backdrop-filter:blur(3px)}
+.ov[hidden]{display:none}
+.card{background:var(--felt);border:3px solid var(--wood2);border-radius:24px;max-width:440px;width:100%;padding:24px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.card h3{font:700 30px/1.1 Fredoka,"Noto Sans TC",sans-serif;margin:0 0 10px}
+.card p{margin:6px 0;color:var(--dim)}
+.card ol{text-align:start;padding-inline-start:22px;margin:12px 0}
+.demo{display:flex;justify-content:center;gap:4px;margin:12px 0 32px;flex-wrap:wrap}
+.demo .t{width:34px;font-size:20px}
+.row{display:flex;gap:8px;justify-content:center;align-items:center;margin:14px 0;flex-wrap:wrap}
+select{min-height:44px;border-radius:12px;border:0;padding:0 12px;background:#fffaf0;color:#22160c;font-size:16px}
+.big{font:700 44px/1 Fredoka,sans-serif;color:var(--gold);margin:8px 0}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Word Chain <small>英文單字接龍</small></h1>
+  <div class="ctrl">
+    <div class="stats">
+      <div class="stat"><b id="score">0</b><span>分數</span></div>
+      <div class="stat"><b id="count">0</b><span>接了幾個</span></div>
+      <div class="stat"><b id="best">0</b><span>最高分</span></div>
+    </div>
+    <button class="icon" id="mus" aria-label="背景音樂開關" title="背景音樂開關"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 18.5A2.5 2.5 0 1 1 7 16V5l12-2v12.5a2.5 2.5 0 1 1-2-2.45V7.3L9 8.6z"/></svg></button>
+    <input type="range" id="vol" min="0" max="100" value="45" aria-label="音樂音量">
+  </div>
+</header>
+
+<main>
+  <section class="board">
+    <p class="who" id="who">按「開始」和電腦對戰</p>
+    <div class="tiles" id="tiles"></div>
+    <p class="need" id="need">&nbsp;</p>
+    <div class="timer" id="timer"><i id="bar"></i></div>
+    <form id="f" autocomplete="off">
+      <input id="w" placeholder="輸入英文單字" autocapitalize="off" spellcheck="false" aria-label="輸入英文單字" disabled>
+      <button class="btn" id="go" disabled>送出</button>
+      <button class="btn ghost" type="button" id="hint" disabled>提示 (3)</button>
+    </form>
+    <p class="msg" id="msg" aria-live="polite"></p>
+    <p class="load" id="load">字典載入中…</p>
+  </section>
+
+  <h2>接龍紀錄</h2>
+  <div class="chain" id="chain"><span class="empty">還沒開始</span></div>
+</main>
+
+<div class="ov" id="ov">
+  <div class="card" id="card"></div>
+</div>
+
+<script src="common.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const RARE=new Set('xqzjvuky'.split(''));
+const DIFF={relax:{t:0,name:'輕鬆'},easy:{t:20,name:'簡單'},normal:{t:15,name:'普通'},hard:{t:10,name:'困難'}};
+let DICT=new Set(COMMON), dictReady=false;
+let st={chain:[],score:0,hints:10,diff:'relax',playing:false,turn:'none'};
+let best=0, left=0, total=15, lastFrame=0, raf=0, lastTick=0;
+try{best=+localStorage.getItem('wc-best')||0}catch(e){}
+$('best').textContent=best;
+
+/* ---------- 字典 ---------- */
+(async()=>{
+  try{
+    const r=await fetch('dict.txt');
+    const rd=r.body.getReader(); const parts=[]; let got=0;
+    for(;;){const {done,value}=await rd.read(); if(done)break; parts.push(value); got+=value.length; $('load').textContent='字典載入中… '+(got/1048576).toFixed(1)+' MB';}
+    const text=new TextDecoder().decode(await new Blob(parts).arrayBuffer());
+    DICT=new Set(text.split('\n')); COMMON.forEach(w=>DICT.add(w)); dictReady=true;
+    $('load').textContent='字典已載入：'+DICT.size.toLocaleString()+' 個英文單字';
+  }catch(e){$('load').textContent='完整字典載入失敗，先用常用字 '+DICT.size+' 個';}
+})();
+
+/* ---------- 音樂與音效（Web Audio 即時合成，無版權問題） ---------- */
+let ac=null, master, musicG, sfxG, musicOn=true, step=0, nextT=0, sched=0, noise;
+const mtof=m=>440*2**((m-69)/12);
+const CH=[[57,60,64],[53,57,60],[48,52,55],[55,59,62]]; // Am F C G
+const ARP=[0,1,2,1,0,2,1,2];
+function audio(){
+  if(ac) return ac.resume();
+  ac=new (window.AudioContext||window.webkitAudioContext)();
+  master=ac.createGain(); master.gain.value=.9; master.connect(ac.destination);
+  musicG=ac.createGain(); musicG.gain.value=$('vol').value/100*.5; musicG.connect(master);
+  sfxG=ac.createGain(); sfxG.gain.value=.6; sfxG.connect(master);
+  const b=ac.createBuffer(1,ac.sampleRate*.2,ac.sampleRate), d=b.getChannelData(0);
+  for(let i=0;i<d.length;i++) d[i]=Math.random()*2-1;
+  noise=b;
+}
+function tone(f,t,dur,type,vol,out,attack=.01){
+  const o=ac.createOscillator(), g=ac.createGain();
+  o.type=type; o.frequency.value=f;
+  g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(vol,t+attack); g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+  o.connect(g); g.connect(out); o.start(t); o.stop(t+dur+.05); return o;
+}
+function pad(ch,t,dur){
+  const lp=ac.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=900; lp.connect(musicG);
+  ch.forEach(m=>{[-6,6].forEach(dt=>{const o=tone(mtof(m),t,dur,'sawtooth',.025,lp,.6); o.detune.value=dt;});});
+}
+function kick(t){const o=ac.createOscillator(),g=ac.createGain();o.frequency.setValueAtTime(110,t);o.frequency.exponentialRampToValueAtTime(40,t+.15);g.gain.setValueAtTime(.35,t);g.gain.exponentialRampToValueAtTime(.001,t+.25);o.connect(g);g.connect(musicG);o.start(t);o.stop(t+.3);}
+function hat(t,v){const s=ac.createBufferSource(),h=ac.createBiquadFilter(),g=ac.createGain();s.buffer=noise;h.type='highpass';h.frequency.value=7000;g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+.05);s.connect(h);h.connect(g);g.connect(musicG);s.start(t);s.stop(t+.06);}
+function playStep(s,t){
+  const spb=60/84/2, bar=Math.floor(s/8)%4, ch=CH[bar], i=s%8;
+  if(i===0) pad(ch,t,spb*8);
+  if(i===0||i===4) {kick(t); tone(mtof(ch[0]-24),t,spb*3,'triangle',.18,musicG);}
+  tone(mtof(ch[ARP[i]]+12),t,spb*1.6,'triangle',.07,musicG);
+  hat(t,i%2?.05:.025);
+}
+function startMusic(){
+  if(!ac||!musicOn||sched) return;
+  nextT=ac.currentTime+.1;
+  sched=setInterval(()=>{while(nextT<ac.currentTime+.25){playStep(step,nextT);nextT+=60/84/2;step++;}},50);
+}
+function stopMusic(){clearInterval(sched); sched=0;}
+const sfx={
+  ok(){if(!ac)return;const t=ac.currentTime;tone(880,t,.15,'square',.08,sfxG);tone(1320,t+.08,.25,'square',.08,sfxG);},
+  cpu(){if(!ac)return;const t=ac.currentTime;tone(523,t,.18,'sine',.15,sfxG);tone(659,t+.07,.22,'sine',.12,sfxG);},
+  bad(){if(!ac)return;const t=ac.currentTime;tone(160,t,.3,'square',.1,sfxG);tone(150,t+.12,.3,'square',.1,sfxG);},
+  tick(){if(!ac)return;tone(1000,ac.currentTime,.05,'square',.05,sfxG);},
+  end(){if(!ac)return;const t=ac.currentTime;[659,523,440,330].forEach((f,i)=>tone(f,t+i*.16,.3,'triangle',.18,sfxG));},
+  win(){if(!ac)return;const t=ac.currentTime;[523,659,784,1047].forEach((f,i)=>tone(f,t+i*.12,.35,'triangle',.18,sfxG));}
+};
+$('mus').addEventListener('click',()=>{audio();musicOn=!musicOn;$('mus').classList.toggle('off',!musicOn);musicOn?startMusic():stopMusic();});
+$('vol').addEventListener('input',e=>{if(musicG) musicG.gain.value=e.target.value/100*.5;});
+
+/* ---------- 遊戲 ---------- */
+const need=()=>{const c=st.chain;return c.length?c[c.length-1].w.slice(-1):'';};
+const used=w=>st.chain.some(x=>x.w===w);
+function render(){
+  const last=st.chain[st.chain.length-1];
+  $('tiles').innerHTML=last?[...last.w].map((c,i,a)=>`<div class="t${i===a.length-1?' last':''}" style="animation-delay:${i*40}ms">${c}</div>`).join(''):'';
+  $('need').innerHTML=st.playing&&st.turn==='you'?`輪到你：用 <b>${need()}</b> 開頭的單字`:'&nbsp;';
+  $('score').textContent=st.score;
+  $('count').textContent=st.chain.filter(x=>x.by==='you').length;
+  $('hint').textContent=`提示 (${st.hints})`;
+  $('chain').innerHTML=st.chain.length?st.chain.map(x=>`<span class="chip ${x.by}"><span><u>${x.w[0]}</u>${x.w.slice(1)}</span><em>${x.by==='you'?'你':'電腦'}</em></span>`).join(''):'<span class="empty">還沒開始</span>';
+  const yours=st.playing&&st.turn==='you';
+  ['w','go','hint'].forEach(id=>$(id).disabled=!yours);
+  $('hint').disabled=!yours||st.hints<1;
+}
+function say(t,cls=''){$('msg').textContent=t;$('msg').className='msg '+cls;}
+function cpuPick(letter){
+  const pool=COMMON.filter(w=>w[0]===letter&&!used(w));
+  let cands=pool;
+  if(!cands.length&&dictReady){cands=[];for(const w of DICT){if(w[0]===letter&&w.length>=4&&w.length<=8&&!used(w))cands.push(w);if(cands.length>300)break;}}
+  if(!cands.length) return null;
+  if(st.diff==='easy'||st.diff==='relax'){const safe=cands.filter(w=>!RARE.has(w.slice(-1)));if(safe.length)cands=safe;}
+  if(st.diff==='hard'){const mean=cands.filter(w=>RARE.has(w.slice(-1)));if(mean.length&&Math.random()<.7)cands=mean;}
+  return cands[Math.floor(Math.random()*cands.length)];
+}
+function cpuTurn(){
+  st.turn='cpu'; render();
+  $('who').textContent='電腦思考中…';
+  setTimeout(()=>{
+    if(!st.playing) return;
+    const w=cpuPick(need());
+    if(!w){st.score+=20;sfx.win();return over('電腦接不下去了！你贏了，加 20 分');}
+    st.chain.push({w,by:'cpu'}); sfx.cpu();
+    $('who').textContent='電腦接了 '+w.toUpperCase();
+    yourTurn();
+  },700+Math.random()*600);
+}
+function yourTurn(){
+  st.turn='you'; total=DIFF[st.diff].t; left=total; lastFrame=performance.now(); lastTick=0;
+  render(); $('w').value=''; $('w').focus();
+  $('timer').hidden=!total;
+  cancelAnimationFrame(raf); if(total) raf=requestAnimationFrame(loop);
+}
+function loop(now){
+  if(!st.playing||st.turn!=='you') return;
+  left-=(now-lastFrame)/1000; lastFrame=now;
+  $('bar').style.transform=`scaleX(${Math.max(0,left/total)})`;
+  $('timer').classList.toggle('low',left<5);
+  const s=Math.ceil(left); if(left<5&&s!==lastTick){lastTick=s;sfx.tick();}
+  if(left<=0) return over('時間到！');
+  raf=requestAnimationFrame(loop);
+}
+function bad(t){say(t+(total?'（扣 2 秒）':''),'no');sfx.bad();const w=$('w');w.classList.remove('bad');void w.offsetWidth;w.classList.add('bad');if(total)left=Math.max(.5,left-2);}
+$('f').addEventListener('submit',e=>{
+  e.preventDefault();
+  if(!st.playing||st.turn!=='you') return;
+  const w=$('w').value.trim().toLowerCase();
+  if(!/^[a-z]+$/.test(w)) return bad('只能輸入英文字母');
+  if(w.length<3) return bad('至少要 3 個字母');
+  if(w[0]!==need()) return bad(`要用 ${need().toUpperCase()} 開頭喔`);
+  if(used(w)) return bad('這個字已經用過了');
+  if(!DICT.has(w)) return bad(dictReady?'字典裡找不到這個字，檢查一下拼字':'字典還在載入，先用常見單字');
+  const pts=w.length+(w.length>=7?5:0)+(total&&Math.ceil(left)>=total-3?2:0);
+  st.score+=pts; st.chain.push({w,by:'you'}); sfx.ok();
+  say(`${w.toUpperCase()}，+${pts} 分`+(w.length>=7?'（長字加分）':''),'ok');
+  cpuTurn();
+});
+$('hint').addEventListener('click',()=>{
+  if(st.hints<1||st.turn!=='you') return;
+  const pool=COMMON.filter(x=>x[0]===need()&&!used(x));
+  if(!pool.length) return say('沒有提示可以給了');
+  const h=pool[Math.floor(Math.random()*pool.length)];
+  const cost=total?3:0;
+  st.hints--; st.score=Math.max(0,st.score-cost);
+  say(`提示：${h.slice(0,2).toUpperCase()}${'＿'.repeat(h.length-2)}（${h.length} 個字母${cost?'，扣 3 分':''}）`);
+  render(); $('w').focus();
+});
+function startGame(){
+  audio(); startMusic();
+  const diff=$('diff').value;
+  st={chain:[],score:0,hints:diff==='relax'?10:3,diff,playing:true,turn:'cpu'};
+  $('ov').hidden=true; say('');
+  const first=COMMON.filter(w=>w.length>=4&&w.length<=6&&!RARE.has(w.slice(-1)));
+  const w=first[Math.floor(Math.random()*first.length)];
+  st.chain.push({w,by:'cpu'});
+  $('who').textContent='電腦先出：'+w.toUpperCase();
+  yourTurn();
+}
+function over(reason){
+  st.playing=false; cancelAnimationFrame(raf); render();
+  if(reason.includes('時間到')) sfx.end();
+  const mine=st.chain.filter(x=>x.by==='you').map(x=>x.w);
+  const longest=mine.reduce((a,b)=>b.length>a.length?b:a,'');
+  const nb=st.score>best; if(nb){best=st.score;try{localStorage.setItem('wc-best',best)}catch(e){}}
+  $('best').textContent=best;
+  $('who').textContent='遊戲結束';
+  card(`<h3>${reason}</h3>
+    <div class="big">${st.score} 分</div>
+    <p>你接了 ${mine.length} 個單字${longest?'，最長的是 <b>'+longest.toUpperCase()+'</b>':''}</p>
+    ${nb?'<p style="color:var(--gold);font-weight:700">新紀錄！</p>':''}
+    ${diffRow()}
+    <button class="btn" id="start">再玩一次</button>`);
+}
+function diffRow(){return `<div class="row"><label for="diff">難度</label><select id="diff">${Object.entries(DIFF).map(([k,v])=>`<option value="${k}"${k===st.diff?' selected':''}>${v.name}（${v.t?'每回合 '+v.t+' 秒':'不計時'}）</option>`).join('')}</select></div>`;}
+function card(html){$('card').innerHTML=html;$('ov').hidden=false;$('start').addEventListener('click',startGame);$('start').focus();}
+function intro(){
+  card(`<h3>英文單字接龍</h3>
+    <p>跟成語接龍一樣，用上一個字的<b style="color:var(--acc)">最後一個字母</b>開頭</p>
+    <div class="demo">${['app','l','e'].join('').split('').map((c,i,a)=>`<div class="t${i===a.length-1?' last':''}">${c}</div>`).join('')}<span style="align-self:center;padding:0 6px">→</span>${'egg'.split('').map(c=>`<div class="t">${c}</div>`).join('')}</div>
+    <ol><li>和電腦輪流接，單字至少 3 個字母，不能重複</li><li>越長分數越高，7 個字母以上加 5 分</li><li>想不出來就按「提示」</li><li>「輕鬆」不計時，慢慢想；其他難度有倒數</li></ol>
+    ${diffRow()}
+    <button class="btn" id="start">開始（音樂會一起播放）</button>`);
+}
+
+/* 重新整理時保留進行中的遊戲 */
+window.claude?.hot?.snapshot(()=>({st,best}));
+const boot=d=>{
+  if(d&&d.st&&d.st.chain&&d.st.chain.length){
+    st=d.st; st.playing=false; render();
+    card(`<h3>繼續上一局？</h3><p>目前 ${st.score} 分，已接 ${st.chain.length} 個字</p>${diffRow()}<button class="btn" id="start">重新開始</button> <button class="btn ghost" id="resume">繼續</button>`);
+    $('resume').addEventListener('click',()=>{audio();startMusic();st.playing=true;$('ov').hidden=true;st.chain[st.chain.length-1].by==='you'?cpuTurn():yourTurn();});
+  } else intro();
+};
+window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data??{});
+render();
+/* 網頁 App：第一次打開後可離線玩 */
+try{if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});}catch(e){}
+}
+</script>
+</body>
+</html>
