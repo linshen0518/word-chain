@@ -102,7 +102,8 @@ select{min-height:44px;border-radius:12px;border:0;padding:0 12px;background:#ff
     <form id="f" autocomplete="off">
       <input id="w" placeholder="輸入英文單字" autocapitalize="off" spellcheck="false" aria-label="輸入英文單字" disabled>
       <button class="btn" id="go" disabled>送出</button>
-      <button class="btn ghost" type="button" id="hint" disabled>提示 (3)</button>
+      <button class="btn ghost" type="button" id="hint" disabled>提示</button>
+      <button class="btn ghost" type="button" id="skip" disabled>換一題</button>
     </form>
     <p class="msg" id="msg" aria-live="polite"></p>
     <p class="load" id="load">字典載入中…</p>
@@ -121,7 +122,17 @@ select{min-height:44px;border-radius:12px;border:0;padding:0 12px;background:#ff
 {
 const $=id=>document.getElementById(id);
 const RARE=new Set('xqzjvuky'.split(''));
-const DIFF={relax:{t:0,name:'輕鬆'},easy:{t:20,name:'簡單'},normal:{t:15,name:'普通'},hard:{t:10,name:'困難'}};
+const GOOD=new Set('sctpdmbafrlhgwe'.split(''));/* 好接的結尾字母 */
+const DIFF={relax:{t:0,name:'輕鬆',hints:99},easy:{t:30,name:'簡單',hints:10},normal:{t:20,name:'普通',hints:5},hard:{t:12,name:'困難',hints:3}};
+/* 電腦出題與提示不用的字：縮寫、人名地名、品牌、不適合的字（玩家自己打仍然算對） */
+const NOPE=new Set(('jan feb mar apr jun jul aug sep sept oct nov dec mon tue wed thu fri sat usa tel est iii prev int etc las pst sub sec del des lcd ave con gnu lib der ref iso misc sci med abc biz asp exp lbs mph def epa org hist cst reg pci mod mit sri lan aud blvd hrs cal rpm mhz lat ieee corp rev mrs ext aka dir eng chi ins opt doc avg rom acc gps qty que inc com pro pre non anti para semi fax faq info pics pic zip var null diff unix const devel admin specs ing thou goto dont multi lite inter micro ultra amp vat res seq '+
+'pee babe babes gay teen teens sexual naked breast fetish thongs hairy shaved mature porn adult adults dating casino poker gratis sex sexy nude '+
+'john paul mike bob tom jim joe dave dan eric tim jeff ben tony matt sam adam gary alan jose jane kim nick anne alex andy ken jon greg ron lisa sean ian phil fred rick marc kate carl roy amy neil sue mary lee les ann jean dean von ray jay rob pat kent ross anna eve nova david james robert george thomas smith peter martin chris steve scott louis harry jesus christ kelly andrew joseph brian davis daniel henry taylor wilson kevin edward lewis howard allen sarah clark jason bruce simon moore susan adams morgan wayne harris larry steven roger nelson arthur '+
+'nike dell ibm mac java yahoo amazon cisco intel disney adobe honda toyota oracle apache python canon '+
+'ohio iowa utah iran iraq rome arab nasa kong hong peru cuba asia york san texas london canada china france europe india japan africa mexico italy spain boston paris jersey vegas kansas israel oregon hawaii dakota diego dallas alaska korea austin miami wales brazil sydney maine sweden nevada denver czech idaho oxford taiwan greece guinea egypt norway puerto poland tampa berlin dublin sierra santa costa').split(' '));
+const RANK=new Map(COMMON.map((w,i)=>[w,i]));
+const rk=w=>RANK.has(w)?RANK.get(w):1e9;
+const gentle=()=>st.diff==='relax'||st.diff==='easy';
 let DICT=new Set(COMMON), dictReady=false;
 let st={chain:[],score:0,hints:10,diff:'relax',playing:false,turn:'none'};
 let best=0, left=0, total=15, lastFrame=0, raf=0, lastTick=0;
@@ -200,21 +211,33 @@ function render(){
   $('need').innerHTML=st.playing&&st.turn==='you'?`輪到你：用 <b>${need()}</b> 開頭的單字`:'&nbsp;';
   $('score').textContent=st.score;
   $('count').textContent=st.chain.filter(x=>x.by==='you').length;
-  $('hint').textContent=`提示 (${st.hints})`;
+  $('hint').textContent=st.hw?'再給一個字母':st.hints>=99?'提示':`提示 (${st.hints})`;
+  $('skip').hidden=!gentle();
   $('chain').innerHTML=st.chain.length?st.chain.map(x=>`<span class="chip ${x.by}"><span><u>${x.w[0]}</u>${x.w.slice(1)}</span><em>${x.by==='you'?'你':'電腦'}</em></span>`).join(''):'<span class="empty">還沒開始</span>';
   const yours=st.playing&&st.turn==='you';
-  ['w','go','hint'].forEach(id=>$(id).disabled=!yours);
-  $('hint').disabled=!yours||st.hints<1;
+  ['w','go','hint','skip'].forEach(id=>$(id).disabled=!yours);
+  $('hint').disabled=!yours||(st.hints<1&&!st.hw)||(st.hw&&st.hl>=st.hw.length);
 }
 function say(t,cls=''){$('msg').textContent=t;$('msg').className='msg '+cls;}
-function cpuPick(letter){
-  const pool=COMMON.filter(w=>w[0]===letter&&!used(w));
-  let cands=pool;
-  if(!cands.length&&dictReady){cands=[];for(const w of DICT){if(w[0]===letter&&w.length>=4&&w.length<=8&&!used(w))cands.push(w);if(cands.length>300)break;}}
+/* 依序試每一層，用第一個有字的那層 */
+const firstTier=(cands,tiers)=>{for(const f of tiers){const c=cands.filter(f);if(c.length)return c;}return cands;};
+function cpuPick(letter,avoid){
+  const ok=w=>w[0]===letter&&!used(w)&&w!==avoid&&!NOPE.has(w)&&w.length>=(gentle()?4:3);
+  let cands=COMMON.filter(ok);
+  if(!cands.length&&dictReady){for(const w of DICT){if(ok(w)&&w.length>=4&&w.length<=8)cands.push(w);if(cands.length>300)break;}}
   if(!cands.length) return null;
-  if(st.diff==='easy'||st.diff==='relax'){const safe=cands.filter(w=>!RARE.has(w.slice(-1)));if(safe.length)cands=safe;}
-  if(st.diff==='hard'){const mean=cands.filter(w=>RARE.has(w.slice(-1)));if(mean.length&&Math.random()<.7)cands=mean;}
+  if(gentle()){
+    /* 電腦只出常見短字，而且結尾是好接的字母 */
+    const top=st.diff==='relax'?2000:4000, max=st.diff==='relax'?5:6;
+    cands=firstTier(cands,[w=>rk(w)<top&&w.length<=max&&GOOD.has(w.slice(-1)),w=>rk(w)<top*2&&GOOD.has(w.slice(-1)),w=>GOOD.has(w.slice(-1)),w=>!RARE.has(w.slice(-1))]);
+  }
+  if(st.diff==='normal') cands=firstTier(cands,[w=>!RARE.has(w.slice(-1))]);
+  if(st.diff==='hard'){const mean=cands.filter(w=>RARE.has(w.slice(-1)));if(mean.length&&Math.random()<.5)cands=mean;}
   return cands[Math.floor(Math.random()*cands.length)];
+}
+function firstWord(avoid){
+  const c=COMMON.filter(w=>rk(w)<1500&&w.length>=4&&w.length<=5&&GOOD.has(w.slice(-1))&&w!==avoid&&!NOPE.has(w));
+  return c[Math.floor(Math.random()*c.length)];
 }
 function cpuTurn(){
   st.turn='cpu'; render();
@@ -229,7 +252,7 @@ function cpuTurn(){
   },700+Math.random()*600);
 }
 function yourTurn(){
-  st.turn='you'; total=DIFF[st.diff].t; left=total; lastFrame=performance.now(); lastTick=0;
+  st.turn='you'; st.hw=null; st.hl=0; total=DIFF[st.diff].t; left=total; lastFrame=performance.now(); lastTick=0;
   render(); $('w').value=''; $('w').focus();
   $('timer').hidden=!total;
   cancelAnimationFrame(raf); if(total) raf=requestAnimationFrame(loop);
@@ -259,22 +282,40 @@ $('f').addEventListener('submit',e=>{
   cpuTurn();
 });
 $('hint').addEventListener('click',()=>{
-  if(st.hints<1||st.turn!=='you') return;
-  const pool=COMMON.filter(x=>x[0]===need()&&!used(x));
-  if(!pool.length) return say('沒有提示可以給了');
-  const h=pool[Math.floor(Math.random()*pool.length)];
-  const cost=total?3:0;
-  st.hints--; st.score=Math.max(0,st.score-cost);
-  say(`提示：${h.slice(0,2).toUpperCase()}${'＿'.repeat(h.length-2)}（${h.length} 個字母${cost?'，扣 3 分':''}）`);
+  if(!st.playing||st.turn!=='you') return;
+  let cost=0;
+  if(!st.hw){
+    /* 同一回合第一次按：挑一個常見的短字，先給前兩個字母 */
+    if(st.hints<1) return;
+    const pool=COMMON.filter(x=>x[0]===need()&&!used(x)&&!NOPE.has(x));
+    if(!pool.length) return say('沒有提示可以給了');
+    const easy=pool.filter(x=>x.length>=3&&x.length<=6).slice(0,30);
+    const p=easy.length?easy:pool.slice(0,30);
+    st.hw=p[Math.floor(Math.random()*p.length)]; st.hl=Math.min(2,st.hw.length);
+    cost=total?2:0; if(st.hints<99) st.hints--; st.score=Math.max(0,st.score-cost);
+  } else st.hl=Math.min(st.hw.length,st.hl+1); /* 再按：多給一個字母，不另外扣分 */
+  const h=st.hw;
+  if(st.hl>=h.length) say(`答案是 ${h.toUpperCase()}，照著打就可以`);
+  else say(`提示：${h.slice(0,st.hl).toUpperCase()}${'＿'.repeat(h.length-st.hl)}（${h.length} 個字母${cost?'，扣 2 分':''}）`);
   render(); $('w').focus();
+});
+$('skip').addEventListener('click',()=>{
+  if(!st.playing||st.turn!=='you'||!gentle()) return;
+  /* 電腦換一個字出，不扣分 */
+  const old=st.chain.pop(), prev=st.chain[st.chain.length-1];
+  const w=prev?cpuPick(prev.w.slice(-1),old.w):firstWord(old.w);
+  if(!w){st.chain.push(old);return say('沒有別的字可以換了');}
+  st.chain.push({w,by:'cpu'}); sfx.cpu();
+  $('who').textContent='電腦換成 '+w.toUpperCase();
+  say('換一題了，慢慢想');
+  yourTurn();
 });
 function startGame(){
   audio(); startMusic();
   const diff=$('diff').value;
-  st={chain:[],score:0,hints:diff==='relax'?10:3,diff,playing:true,turn:'cpu'};
+  st={chain:[],score:0,hints:DIFF[diff].hints,diff,playing:true,turn:'cpu'};
   $('ov').hidden=true; say('');
-  const first=COMMON.filter(w=>w.length>=4&&w.length<=6&&!RARE.has(w.slice(-1)));
-  const w=first[Math.floor(Math.random()*first.length)];
+  const w=firstWord();
   st.chain.push({w,by:'cpu'});
   $('who').textContent='電腦先出：'+w.toUpperCase();
   yourTurn();
@@ -300,7 +341,7 @@ function intro(){
   card(`<h3>英文單字接龍</h3>
     <p>跟成語接龍一樣，用上一個字的<b style="color:var(--acc)">最後一個字母</b>開頭</p>
     <div class="demo">${['app','l','e'].join('').split('').map((c,i,a)=>`<div class="t${i===a.length-1?' last':''}">${c}</div>`).join('')}<span style="align-self:center;padding:0 6px">→</span>${'egg'.split('').map(c=>`<div class="t">${c}</div>`).join('')}</div>
-    <ol><li>和電腦輪流接，單字至少 3 個字母，不能重複</li><li>越長分數越高，7 個字母以上加 5 分</li><li>想不出來就按「提示」</li><li>「輕鬆」不計時，慢慢想；其他難度有倒數</li></ol>
+    <ol><li>和電腦輪流接，單字至少 3 個字母，不能重複</li><li>越長分數越高，7 個字母以上加 5 分</li><li>想不出來就按「提示」，多按幾次會多給字母，最後直接給答案</li><li>字母太難接就按「換一題」，電腦會換一個字</li><li>「輕鬆」不計時、提示不限次數，慢慢想</li></ol>
     ${diffRow()}
     <button class="btn" id="start">開始（音樂會一起播放）</button>`);
 }
