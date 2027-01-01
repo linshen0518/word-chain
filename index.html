@@ -95,7 +95,22 @@ input[type=range]{width:160px;accent-color:var(--gold)}
 .demo i.on{background:linear-gradient(160deg,#ffb199,var(--acc));color:#fff}
 .credit{font-size:12px;margin-top:14px!important;opacity:.8}
 .credit a{color:var(--dim)}
-@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.area{position:relative}
+.cheer{position:absolute;left:0;right:0;top:28%;text-align:center;pointer-events:none;z-index:3;font:700 46px/1.15 "Noto Sans TC",sans-serif;color:var(--gold);text-shadow:0 3px 0 #9a6a2c,0 6px 18px rgba(0,0,0,.6);opacity:0}
+.cheer small{display:block;font-size:22px;color:#fff;margin-top:6px;text-shadow:0 2px 8px rgba(0,0,0,.7)}
+.cheer.go{animation:cheer 1.4s ease-out both}
+@keyframes cheer{0%{opacity:0;transform:scale(.4)}14%{opacity:1;transform:scale(1.12)}24%{transform:scale(1)}75%{opacity:1}100%{opacity:0;transform:translateY(-30px)}}
+.stars{font-size:54px;line-height:1;color:var(--gold);letter-spacing:6px;margin:8px 0;text-shadow:0 3px 10px rgba(0,0,0,.4)}
+.stars span{color:rgba(255,255,255,.18)}
+.gold{color:var(--gold)!important;font-weight:700}
+.rec{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
+.rec div{background:rgba(0,0,0,.25);border-radius:16px;padding:12px 6px}
+.rec b{display:block;font:700 36px/1.15 Fredoka,sans-serif;color:var(--gold)}
+.rec span{font-size:16px;color:var(--dim)}
+.confetti{position:fixed;inset:0;pointer-events:none;z-index:6;overflow:hidden}
+.confetti i{position:absolute;top:-24px;width:10px;height:16px;border-radius:2px;animation:fall linear forwards}
+@keyframes fall{to{transform:translate(var(--dx),110vh) rotate(var(--r))}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.cheer.go{opacity:1}.confetti{display:none}}
 </style>
 </head>
 <body>
@@ -111,6 +126,7 @@ input[type=range]{width:160px;accent-color:var(--gold)}
   <div class="pv" id="pv" aria-live="polite"></div>
   <div class="area" id="area">
     <div class="stage" id="stage"><svg class="line" id="line"></svg></div>
+    <div class="cheer" id="cheer" aria-live="polite"></div>
   </div>
   <p class="msg" id="msg" aria-live="polite"></p>
   <div class="bar">
@@ -143,6 +159,8 @@ let book=load('wc-book',{}), learned=new Set(load('wc-learned',[]));
 const saveBook=()=>{save('wc-book',book);save('wc-learned',[...learned]);};
 const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
 const pickOne=a=>a[Math.floor(Math.random()*a.length)];
+/* 中文稱讚（過關時念）：手機有中文語音才念 */
+function speakZh(t){try{if(!('speechSynthesis' in window))return;const vs=speechSynthesis.getVoices(),v=vs.find(v=>/zh[-_]TW/i.test(v.lang))||vs.find(v=>/^(zh|cmn)/i.test(v.lang));if(vs.length&&!v)return;const u=new SpeechSynthesisUtterance(t);u.lang='zh-TW';u.rate=.95;if(v)u.voice=v;speechSynthesis.speak(u);}catch(e){}}
 function speak(w){try{if(!('speechSynthesis' in window))return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(w);u.lang='en-US';u.rate=.85;const v=speechSynthesis.getVoices().find(v=>/^en[-_]US/i.test(v.lang));if(v)u.voice=v;speechSynthesis.speak(u);}catch(e){}}
 const KINDS={common:'常用單字',toeic:'多益單字'};
 if(!TL.length) delete KINDS.toeic;
@@ -205,6 +223,13 @@ const lvOf=k=>prog[k]||1;
 /* 玩到過最遠的關卡：倒回前面的關卡玩，之後還能跳回來 */
 let best=load('ws-best',{});
 const bestOf=k=>Math.max(best[k]||1,lvOf(k));
+/* 我的成績（只存在這支手機）：找到幾個字、玩了幾天、連續幾天、每關幾顆星 */
+let stats=load('ws-stats',null)||{words:learned.size+Object.keys(book).length,days:0,streak:0,last:''};
+stats.bestCombo=stats.bestCombo||0; stats.bestStreak=stats.bestStreak||0;
+let stars=load('ws-stars',{});
+const dayStr=d=>d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();
+(function markDay(){const t=dayStr(new Date()); if(stats.last===t) return;
+  stats.streak=stats.last===dayStr(new Date(Date.now()-864e5))?stats.streak+1:1; stats.days++; stats.last=t; stats.bestStreak=Math.max(stats.bestStreak,stats.streak); save('ws-stats',stats);})();
 const rev=w=>[...w].reverse().join('');
 function choose(pool,n){
   for(let a=0;a<300;a++){
@@ -532,11 +557,18 @@ function miss(){
   sel=[]; setTimeout(paint,350);
 }
 
-const PRAISE=['答對了','太棒了','好厲害','找到了','很好'];
+const CHEER1=['答對了！','好棒！','很好！','找到了！','沒錯！','漂亮！'];
+const CHEER2=['你太棒了！','你真厲害！','好聰明！','太強了！','越來越厲害了！','記得真清楚！'];
+const CHEER_H=['找到了！','很好！','做得好！'];
+let combo=0;
+function cheer(big,small=''){const c=$('cheer');c.innerHTML=big+(small?`<small>${small}</small>`:'');
+  c.classList.remove('go');void c.offsetWidth;c.classList.add('go');clearTimeout(cheer.t);cheer.t=setTimeout(()=>c.classList.remove('go'),1450);}
 function accept(w){
   const ids=sel.slice(), inTouch=down; busy=true; down=false;
   ids.forEach(id=>els.get(id)?.classList.add('gone'));
   S.found.push(w); hint=null;
+  const helped=S.used.includes(w); combo=helped?0:combo+1;
+  stats.words++; const oldCombo=stats.bestCombo; stats.bestCombo=Math.max(stats.bestCombo,combo); save('ws-stats',stats);
   if(S.kind==='toeic'&&isT(w)){
     if(S.used.includes(w)){if(!(w in book)) book[w]=0;}
     else if(!(w in book)) learned.add(w);
@@ -545,7 +577,12 @@ function accept(w){
   drawSlots();
   const sl=$('slots').querySelector(`[data-w="${w}"]`); sl?.classList.remove('old');
   sfx.ok(); if(inTouch) sayLater=w; else speak(w);
-  say(`${pickOne(PRAISE)}！${w.toUpperCase()}`+(S.kind==='toeic'&&TOE[w]?` ${kkOf(w)}：${TOE[w]}`:''),'ok');
+  if(helped) cheer(pickOne(CHEER_H));
+  else if(oldCombo>=3&&combo===oldCombo+1) cheer('🏆 新紀錄！',`連續 ${combo} 個都自己找到，你真厲害`);
+  else if(combo>=3) cheer(pickOne(CHEER2),`連續 ${combo} 個都自己找到`);
+  else if(combo===2) cheer(pickOne(CHEER2));
+  else cheer(pickOne(CHEER1));
+  say(`✔ ${w.toUpperCase()}`+(S.kind==='toeic'&&TOE[w]?` ${kkOf(w)}：${TOE[w]}`:''),'ok');
   setTimeout(()=>{
     S.cols=S.cols.map(col=>col.filter(t=>!ids.includes(t.id)));
     sel=[]; layout(); persist();
@@ -557,17 +594,28 @@ function accept(w){
 }
 function win(){
   busy=true;
+  const newBest=S.lv>=(best[S.kind]||1);
   prog[S.kind]=S.lv+1; save('ws-prog',prog);
   best[S.kind]=bestOf(S.kind); save('ws-best',best);
   const done=S; S=null; save('ws-state',null);
-  sfx.win();
-  card(`<h3>第 ${done.lv} 關 過關！</h3>
-    <div class="big">🎉</div>
+  const st=done.used.length===0?3:done.used.length<=2?2:1;
+  (stars[done.kind]=stars[done.kind]||{})[done.lv]=Math.max(st,stars[done.kind][done.lv]||0); save('ws-stars',stars);
+  const big=pickOne(['你太棒了！','你真厲害！','好厲害！','太強了！','真了不起！']);
+  const sub=done.lv%10===0?`已經過了 ${done.lv} 關了！`:st===3?'完全沒用提示！':st===2?'只用了一點點提示':'每一關都有進步';
+  sfx.win(); confetti(); setTimeout(()=>speakZh(`${big.replace('！','')}，第 ${done.lv} 關過關`),400);
+  card(`<h3>${big}</h3>
+    <p class="gold">第 ${done.lv} 關過關．${sub}</p>
+    <div class="stars" aria-label="${st} 顆星">${'★'.repeat(st)}<span>${'★'.repeat(3-st)}</span></div>
+    ${newBest&&done.lv>1?`<p class="gold">🏆 新紀錄：最遠到第 ${done.lv+1} 關！</p>`:''}
     <p>這一關的單字（點一下會念）</p>
     <div class="found">${done.words.map(w=>`<span data-say="${w}">${w}${done.kind==='toeic'&&TOE[w]?`<em class="kk">${kkOf(w)}</em><em>${TOE[w]}</em>`:''}</span>`).join('')}</div>
     <button class="btn" id="go">下一關</button>`);
   $('go').addEventListener('click',()=>{closeCard();newLevel();});
 }
+
+function confetti(){const c=document.createElement('div');c.className='confetti';const cs=['#ffd166','#ff6b4a','#7ee0a3','#8ecae6','#ffffff'];
+  for(let i=0;i<70;i++){const e=document.createElement('i');e.style.cssText=`left:${Math.random()*100}%;background:${pickOne(cs)};--dx:${Math.round((Math.random()*2-1)*120)}px;--r:${Math.round(Math.random()*720-360)}deg;animation-duration:${(2+Math.random()*1.8).toFixed(2)}s;animation-delay:${(Math.random()*.6).toFixed(2)}s`;c.appendChild(e);}
+  document.body.appendChild(c);setTimeout(()=>c.remove(),4800);}
 
 /* ---------- 提示、重新排列 ---------- */
 $('hint').addEventListener('click',()=>{
@@ -614,6 +662,7 @@ function intro(){
 function welcomeBack(){
   card(`<h3>第 ${S.lv} 關</h3>
     <p>${KINDS[S.kind]}，已經找到 ${S.found.length} / ${S.words.length} 個字</p>
+    ${stats.streak>=2?`<p class="gold">連續第 ${stats.streak} 天來玩，真厲害！</p>`:''}
     <button class="btn" id="start">繼續玩</button>`);
   $('start').addEventListener('click',begin); $('start').focus();
 }
@@ -626,6 +675,7 @@ function menu(){
     <div class="row"><label for="vol">音樂音量</label><input type="range" id="vol" min="0" max="100" value="${vol}"></div>
     <button class="btn" id="start">回到遊戲</button>
     <button class="btn ghost" id="redo">這一關重新開始</button>
+    <button class="btn ghost" id="rec">🏆 我的最高紀錄</button>
     <button class="btn ghost" id="how">怎麼玩</button>
     <a class="btn ghost" href="chain.html">單字接龍（打字玩法）</a>
     ${KINDS.toeic?`<a class="btn ghost" href="chain.html?book=1">多益生字本（${bn} 個字）</a>`:''}
@@ -634,14 +684,33 @@ function menu(){
   $('start').addEventListener('click',begin);
   $('redo').addEventListener('click',()=>{audio();closeCard();S.found=[];S.rev={};S.used=[];S.cols=build(S.words,S.lv);S.rows=Math.max(...S.cols.map(c=>c.length));resetBoard();persist();say('重新開始這一關');});
   $('how').addEventListener('click',intro);
+  $('rec').addEventListener('click',record);
   /* 選關卡：可以回到以前玩過的任何一關，最遠到玩過的最後一關 */
   const fill=()=>{const k=$('kind').value, cur=S&&S.kind===k?S.lv:lvOf(k), n=bestOf(k);
-    $('pick').innerHTML=Array.from({length:n},(_,i)=>`<option value="${i+1}"${i+1===cur?' selected':''}>第 ${i+1} 關${i+1===n?'（最新）':''}</option>`).join('');};
+    $('pick').innerHTML=Array.from({length:n},(_,i)=>`<option value="${i+1}"${i+1===cur?' selected':''}>第 ${i+1} 關${(stars[k]||{})[i+1]?' '+'★'.repeat(stars[k][i+1]):''}${i+1===n?'（最新）':''}</option>`).join('');};
   fill(); $('kind').addEventListener('change',fill);
   $('jump').addEventListener('click',()=>{const k=$('kind').value, n=Math.max(1,+$('pick').value||1);
     best[k]=bestOf(k); save('ws-best',best);
     kind=k; save('ws-kind2',k); prog[k]=n; save('ws-prog',prog); S=null; save('ws-state',null);
     begin(); say(`第 ${n} 關，慢慢玩`);});
+}
+function record(){
+  const lv=Object.keys(KINDS).reduce((a,k)=>a+bestOf(k)-1,0);
+  const three=Object.values(stars).reduce((a,o)=>a+Object.values(o).filter(x=>x===3).length,0);
+  card(`<h3>🏆 我的最高紀錄</h3>
+    <div class="rec">
+      <div><b>${lv}</b><span>過了幾關</span></div>
+      <div><b>${stats.words}</b><span>找到的單字</span></div>
+      <div><b>${three}</b><span>三顆星的關卡</span></div>
+      <div><b>${learned.size}</b><span>自己找到的多益字</span></div>
+      <div><b>${stats.days}</b><span>玩了幾天</span></div>
+      <div><b>${stats.streak}</b><span>今天是連續第幾天</span></div>
+      <div><b>${stats.bestCombo}</b><span>最多連續答對</span></div>
+      <div><b>${stats.bestStreak}</b><span>最長連續天數</span></div>
+    </div>
+    <p class="gold">${pickOne(lv>=10?['越玩越厲害，你真棒！','你的英文越來越好了！','這麼多關都過了，真了不起！']:['每天玩一點，英文越來越好！','慢慢來，你做得很好！','每天動動腦，真的很棒！'])}</p>
+    <button class="btn" id="start">回到遊戲</button>`);
+  $('start').addEventListener('click',begin);
 }
 $('menu').addEventListener('click',()=>{if(!busy||$('ov').hidden) menu();});
 addEventListener('resize',()=>{if(S) layout();});
