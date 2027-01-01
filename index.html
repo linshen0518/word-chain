@@ -19,6 +19,9 @@
 :root{--felt:#17513d;--felt2:#0f3b2c;--wood:#f0c98a;--wood2:#d9a85f;--ink:#fffaf0;--dim:#b9d6c6;--acc:#ff6b4a;--gold:#ffd166}
 *{box-sizing:border-box;min-width:0}
 html,body{overscroll-behavior:none}
+html.lock,html.lock body{overflow:hidden;height:100%}
+.app{touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.area{touch-action:none}
 body{margin:0;color-scheme:dark;background:radial-gradient(120% 90% at 50% 0%,#1f6a50 0%,var(--felt) 45%,var(--felt2) 100%) fixed;color:var(--ink);font:18px/1.6 "Noto Sans TC",system-ui,sans-serif;min-height:100vh;min-height:100dvh;overflow-x:clip;-webkit-tap-highlight-color:transparent}
 button,input,select{font:inherit}
 .app{max-width:560px;margin:0 auto;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;padding:10px 12px max(12px,env(safe-area-inset-bottom))}
@@ -49,7 +52,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .pv.bad{animation:shake .4s;color:#ffb199}
 @keyframes shake{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
 .area{flex:1;display:flex;align-items:flex-end;justify-content:center;min-height:200px;padding-bottom:6px}
-.stage{position:relative;touch-action:none;user-select:none;-webkit-user-select:none}
+.stage{position:relative;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .tile{position:absolute;left:0;top:0;padding:3px;transition:transform .45s cubic-bezier(.3,1.35,.5,1)}
 .face{width:100%;height:100%;border-radius:14%;background:linear-gradient(160deg,var(--wood),var(--wood2));color:#3b2412;display:grid;place-items:center;font-family:Fredoka,sans-serif;font-weight:700;text-transform:uppercase;box-shadow:0 4px 0 #9a6a2c,0 7px 12px rgba(0,0,0,.35);position:relative;animation:drop .5s both}
 @keyframes drop{from{transform:translateY(-60px);opacity:0}}
@@ -391,6 +394,7 @@ function layout(){
   const Hmax=Math.max(200,innerHeight-other-6);
   size=Math.max(36,Math.min(80,Math.floor(W/cols),Math.floor((Hmax-6)/S.rows)));
   const st=$('stage'); st.style.width=size*cols+'px'; st.style.height=size*S.rows+'px';
+  requestAnimationFrame(lockCheck);
   const live=new Set();
   S.cols.forEach((col,c)=>col.forEach((t,r)=>{
     live.add(t.id);
@@ -440,6 +444,22 @@ function check(){
   return false;
 }
 const stage=$('stage');
+/* 防止滑字母時整個畫面跟著捲動、回彈或放大：
+   從字母區開始的觸控一律不捲頁面；整個遊戲放得進螢幕時，整頁都固定不動。
+   說明、過關等彈出視窗不受影響，內容長時仍可捲。 */
+function lockCheck(){
+  const h=document.documentElement; h.classList.remove('lock');
+  if(h.scrollHeight<=innerHeight+2){h.classList.add('lock'); scrollTo(0,0);}
+}
+let touchInArea=false;
+document.addEventListener('touchstart',e=>{touchInArea=!!e.target.closest('#area');},{passive:true});
+document.addEventListener('touchmove',e=>{
+  if(e.target.closest('.ov')) return;
+  if(touchInArea||e.touches.length>1||document.documentElement.classList.contains('lock')) e.preventDefault();
+},{passive:false});
+document.addEventListener('gesturestart',e=>e.preventDefault());
+stage.addEventListener('contextmenu',e=>e.preventDefault());
+addEventListener('resize',()=>requestAnimationFrame(lockCheck));
 stage.addEventListener('pointerdown',e=>{
   if(busy||!$('ov').hidden) return;
   audio();
