@@ -202,6 +202,9 @@ $('mus').addEventListener('click',()=>{audio();musicOn=!musicOn;save('ws-music',
 let prog=load('ws-prog',{}), kind=load('ws-kind2',TL.length?'toeic':'common');
 if(!KINDS[kind]) kind='common';
 const lvOf=k=>prog[k]||1;
+/* 玩到過最遠的關卡：倒回前面的關卡玩，之後還能跳回來 */
+let best=load('ws-best',{});
+const bestOf=k=>Math.max(best[k]||1,lvOf(k));
 const rev=w=>[...w].reverse().join('');
 function choose(pool,n){
   for(let a=0;a<300;a++){
@@ -555,6 +558,7 @@ function accept(w){
 function win(){
   busy=true;
   prog[S.kind]=S.lv+1; save('ws-prog',prog);
+  best[S.kind]=bestOf(S.kind); save('ws-best',best);
   const done=S; S=null; save('ws-state',null);
   sfx.win();
   card(`<h3>第 ${done.lv} 關 過關！</h3>
@@ -617,6 +621,8 @@ function menu(){
   const bn=Object.keys(book).length;
   card(`<h3>選單</h3>
     ${kindSel()}
+    <div class="row"><label for="pick">選關卡</label><select id="pick"></select></div>
+    <button class="btn ghost" id="jump">玩選的這一關</button>
     <div class="row"><label for="vol">音樂音量</label><input type="range" id="vol" min="0" max="100" value="${vol}"></div>
     <button class="btn" id="start">回到遊戲</button>
     <button class="btn ghost" id="redo">這一關重新開始</button>
@@ -628,6 +634,14 @@ function menu(){
   $('start').addEventListener('click',begin);
   $('redo').addEventListener('click',()=>{audio();closeCard();S.found=[];S.rev={};S.used=[];S.cols=build(S.words,S.lv);S.rows=Math.max(...S.cols.map(c=>c.length));resetBoard();persist();say('重新開始這一關');});
   $('how').addEventListener('click',intro);
+  /* 選關卡：可以回到以前玩過的任何一關，最遠到玩過的最後一關 */
+  const fill=()=>{const k=$('kind').value, cur=S&&S.kind===k?S.lv:lvOf(k), n=bestOf(k);
+    $('pick').innerHTML=Array.from({length:n},(_,i)=>`<option value="${i+1}"${i+1===cur?' selected':''}>第 ${i+1} 關${i+1===n?'（最新）':''}</option>`).join('');};
+  fill(); $('kind').addEventListener('change',fill);
+  $('jump').addEventListener('click',()=>{const k=$('kind').value, n=Math.max(1,+$('pick').value||1);
+    best[k]=bestOf(k); save('ws-best',best);
+    kind=k; save('ws-kind2',k); prog[k]=n; save('ws-prog',prog); S=null; save('ws-state',null);
+    begin(); say(`第 ${n} 關，慢慢玩`);});
 }
 $('menu').addEventListener('click',()=>{if(!busy||$('ov').hidden) menu();});
 addEventListener('resize',()=>{if(S) layout();});
