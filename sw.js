@@ -1,6 +1,6 @@
 // 離線快取：第一次打開後，沒有網路也能玩。
 // 改了遊戲檔案要讓玩家拿到新版時，把版本號 v1 改成 v2、v3…
-const CACHE = 'word-chain-v4';
+const CACHE = 'word-chain-v5';
 const FILES = [
   './',
   './index.html',

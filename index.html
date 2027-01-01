@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>英文單字闖關</title>
-<meta name="claude:search" content="英文單字闖關遊戲：用手指滑過相連的字母方塊拼出英文單字，拼對的方塊消失、上面的方塊往下掉，一關一關闖。字大、不計時，有提示、重新排列、多益單字模式（附中文意思與發音）、背景音樂。另附打字玩法的英文單字接龍。Word stack swipe puzzle.">
+<meta name="claude:search" content="英文單字闖關遊戲：用手指橫著滑過字母方塊拼出多益英文單字（左到右、右到左都可以，哪個字先找都可以，拼對會念出發音），拼對的方塊消失、上面的方塊往下掉，一關一關闖。字大、不計時，有提示、重新排列、多益單字模式（附中文意思與發音）、背景音樂。另附打字玩法的英文單字接龍。Word stack swipe puzzle.">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#17513d">
 <meta name="mobile-web-app-capable" content="yes">
@@ -38,6 +38,10 @@ header{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .slot.done .bx i{background:linear-gradient(160deg,var(--wood),var(--wood2));border-color:transparent;color:#3b2412;animation:pop .35s both}
 .slot.done .bx i:nth-child(2){animation-delay:.04s}.slot.done .bx i:nth-child(3){animation-delay:.08s}.slot.done .bx i:nth-child(4){animation-delay:.12s}.slot.done .bx i:nth-child(5){animation-delay:.16s}.slot.done .bx i:nth-child(6){animation-delay:.2s}.slot.done .bx i:nth-child(7){animation-delay:.24s}
 .slot.old .bx i{animation:none}
+.slots.many{gap:6px 14px;margin:10px 0 2px}
+.slots.many .bx{gap:3px}
+.slots.many .bx i{width:24px;height:30px;border-radius:6px;border-width:1.5px;font-size:20px}
+.slots.many .gl{font-size:15px;max-width:150px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .gl{font-size:15px;color:var(--gold);line-height:1.3;max-width:260px;text-align:center}
 .slot.done .gl{color:var(--dim)}
 @keyframes pop{from{transform:translateY(-10px) scale(.6);opacity:0}}
@@ -183,84 +187,80 @@ $('mus').classList.toggle('off',!musicOn);
 $('mus').addEventListener('click',()=>{audio();musicOn=!musicOn;save('ws-music',musicOn);$('mus').classList.toggle('off',!musicOn);musicOn?startMusic():stopMusic();});
 
 /* ---------- 出題 ---------- */
-let prog=load('ws-prog',{}), kind=load('ws-kind','common');
+/* 單字預設用多益單字（ws-kind2：改版後的新設定） */
+let prog=load('ws-prog',{}), kind=load('ws-kind2',TL.length?'toeic':'common');
 if(!KINDS[kind]) kind='common';
 const lvOf=k=>prog[k]||1;
+const rev=w=>[...w].reverse().join('');
 function choose(pool,n){
-  for(let a=0;a<200;a++){
+  for(let a=0;a<300;a++){
     const ws=shuffle(pool).slice(0,n);
-    /* 同一關的字不能有一個是另一個的開頭（例如 car 和 card） */
-    if(ws.every((x,i)=>ws.every((y,j)=>i===j||!y.startsWith(x)))) return ws;
+    /* 同一關的字不能互相包含（car 和 card）或倒過來包含（tip 和 pit） */
+    if(ws.every((x,i)=>ws.every((y,j)=>i===j||(!y.includes(x)&&!y.includes(rev(x)))))) return ws;
   }
   return shuffle(pool).slice(0,n);
 }
+/* 每關字數：1–2 關 5 個、3–6 關 6 個、第 7 關起 7 個 */
+const nOf=lv=>lv<=2?5:lv<=6?6:7;
 function levelWords(k,lv){
+  const n=nOf(lv);
   if(k==='toeic'){
-    const n=lv<=5?3:4, top=Math.min(TL.length,150+lv*40);
-    let pool=TL.slice(0,top).filter(w=>w.length>=4&&w.length<=7&&!NOPE.has(w));
+    const hi=lv<=4?5:lv<=15?6:7, ok=w=>w.length>=3&&w.length<=hi&&/^[a-z]+$/.test(w)&&!NOPE.has(w);
+    let pool=TL.slice(0,Math.min(TL.length,300+lv*40)).filter(ok);
+    if(pool.length<n*4) pool=TL.filter(ok);
     const fresh=pool.filter(w=>!learned.has(w)); if(fresh.length>=n*4) pool=fresh;
     return choose(pool,n);
   }
-  const n=Math.min(5,3+Math.floor((lv-1)/8));
-  const [lo,hi,top]=lv<=3?[3,4,800]:lv<=10?[3,5,1500]:lv<=20?[4,5,2500]:[4,6,3500];
+  const [lo,hi,top]=lv<=3?[3,4,800]:lv<=10?[3,5,1500]:lv<=20?[3,6,2500]:[4,6,3500];
   return choose(COMMON.filter(w=>w.length>=lo&&w.length<=hi&&RANK.get(w)<top&&/^[a-z]+$/.test(w)&&!NOPE.has(w)),n);
 }
 
-/* ---------- 排盤：倒著放字，保證一定解得開 ----------
+/* ---------- 排盤：每個字都橫著放，哪個先消都不會卡 ----------
    盤面是一排一排的直行，每行由下往上疊。消掉字母後，上面的會往下掉。
-   倒過來想：把字「塞進」盤面（上面的往上推），最後塞進去的字一定是完整連著的；
-   玩家照相反順序消，每消一個，盤面就回到上一步，所以一定解得開。 */
+   每個字都放在「平台」上：最底下一整排是平台，放了一個字之後，
+   這個字的正上方變成新的平台，左右剩下的空位也還是平台。
+   上面的字永遠完整落在下面那個字的範圍內，所以下面的字先消掉，
+   上面的字整個一起往下掉，不會斷開；字跟字不分先後。 */
 let uid=1;
-function dims(L){const cols=L<=10?4:L<=16?5:6; return {cols,maxH:Math.min(8,Math.ceil(L/cols)+2)};}
-function walk(cs,len,maxH,lv){
-  const cols=cs.length, h=cs.map(c=>c.length), k=new Array(cols).fill(0), path=[];
-  const straight=lv<=5?2.2:lv<=15?.9:.35, onTop=lv<=3?1.6:lv<=10?.6:0;
-  const can=(c,r)=>c>=0&&c<cols&&r>=0&&r<=h[c]+k[c]&&h[c]+k[c]<maxH&&!path.some(p=>p.c===c&&p.r===r);
-  const score=(c,r,dc,dr)=>Math.random()+(dr===0&&dc===1?straight:dr===0&&dc===-1?straight*.25:0)+(r===h[c]+k[c]?onTop:0);
-  let steps=0;
-  const go=()=>{
-    if(path.length===len) return true;
-    if(++steps>3000) return false;
-    const L=path[path.length-1], nb=[];
-    for(let dc=-1;dc<=1;dc++) for(let dr=-1;dr<=1;dr++) if((dc||dr)&&can(L.c+dc,L.r+dr)) nb.push({c:L.c+dc,r:L.r+dr,s:score(L.c+dc,L.r+dr,dc,dr)});
-    nb.sort((a,b)=>b.s-a.s);
-    for(const n of nb){path.push(n);k[n.c]++; if(go()) return true; path.pop();k[n.c]--;}
-    return false;
-  };
-  const starts=[];
-  for(let c=0;c<cols;c++) for(let r=0;r<=h[c];r++) if(can(c,r)) starts.push({c,r,s:Math.random()+(r===h[c]?onTop:0)+(c+len<=cols?straight*.5:0)});
-  starts.sort((a,b)=>b.s-a.s);
-  for(const s of starts){path.length=0;k.fill(0);path.push(s);k[s.c]++; if(go()) return path.map(({c,r})=>({c,r}));}
-  return null;
-}
-function build(words,lv){
-  const L=words.join('').length; let {cols,maxH}=dims(L), last=null;
-  for(let a=0;a<400;a++){
-    if(a===150) maxH++;
-    const cs=Array.from({length:cols},()=>[]); let ok=true;
-    for(const w of shuffle(words)){
-      const p=walk(cs,w.length,maxH,lv); if(!p){ok=false;break;}
-      p.map((q,i)=>({...q,ch:w[i]})).sort((x,y)=>x.r-y.r).forEach(q=>cs[q.c].splice(q.r,0,{id:uid++,ch:q.ch}));
+function build(words){
+  const maxLen=Math.max(...words.map(w=>w.length)), L=words.join('').length;
+  /* 最多 8 行寬：兩個字常常並排在同一排，要自己看出哪裡斷開 */
+  const cols=Math.max(maxLen,Math.min(8,Math.ceil(L/3.2)));
+  const ws=shuffle(words).sort((a,b)=>b.length-a.length);
+  for(let a=0;a<80;a++){
+    const cs=Array.from({length:cols},()=>[]);
+    let plats=[{a:0,b:cols-1,r:0}], ok=true;
+    for(const w of ws){
+      const n=w.length, fit=plats.filter(p=>p.b-p.a+1>=n);
+      if(!fit.length){ok=false;break;}
+      const low=Math.min(...fit.map(p=>p.r)), p=pickOne(fit.filter(q=>q.r===low));
+      const span=p.b-p.a+1-n;
+      /* 常常緊貼旁邊的字放，兩個字連在一起比較有挑戰 */
+      const c=p.a+(Math.random()<.5?(Math.random()<.5?0:span):Math.floor(Math.random()*(span+1)));
+      [...w].forEach((ch,i)=>cs[c+i].push({id:uid++,ch}));
+      plats.splice(plats.indexOf(p),1,
+        {a:p.a,b:c-1,r:p.r},{a:c+n,b:p.b,r:p.r},{a:c,b:c+n-1,r:p.r+1});
+      plats=plats.filter(q=>q.b>=q.a);
     }
     if(!ok) continue;
-    last=cs;
-    if(cs.every(c=>c.length)) return cs;
+    return cs.filter(c=>c.length);
   }
-  return last;
+  /* 萬一放不下：一個字一排 */
+  return Array.from({length:maxLen},(_,c)=>ws.filter(w=>c<w.length).map(w=>({id:uid++,ch:w[c]})));
 }
 
-/* ---------- 解題（檢查會不會卡住、給提示用） ---------- */
+/* ---------- 解題（檢查會不會卡住、給提示用） ----------
+   只找橫的：同一排連續的字母，左到右或右到左拼得出來。
+   回傳的格子照拼字順序排（右到左的字，第一格在右邊）。 */
 function paths(cs,w){
-  const out=[], p=[];
-  const dfs=(c,r,i)=>{
-    const t=cs[c]&&cs[c][r];
-    if(!t||t.ch!==w[i]||p.some(q=>q.c===c&&q.r===r)) return;
-    p.push({c,r});
-    if(i===w.length-1) out.push(p.slice());
-    else for(let dc=-1;dc<=1;dc++) for(let dr=-1;dr<=1;dr++) if(dc||dr) dfs(c+dc,r+dr,i+1);
-    p.pop();
-  };
-  cs.forEach((col,c)=>col.forEach((t,r)=>{if(t.ch===w[0]&&out.length<300) dfs(c,r,0);}));
+  const out=[], n=w.length, rw=rev(w), H=Math.max(0,...cs.map(c=>c.length));
+  for(let r=0;r<H;r++) for(let c=0;c+n<=cs.length;c++){
+    let s='';
+    for(let i=0;i<n;i++){const t=cs[c+i][r]; if(!t){s=null;break;} s+=t.ch;}
+    if(s===null) continue;
+    const cells=Array.from({length:n},(_,i)=>({c:c+i,r}));
+    if(s===w) out.push(cells); else if(s===rw) out.push(cells.reverse());
+  }
   return out;
 }
 const without=(cs,path)=>cs.map((col,c)=>col.filter((t,r)=>!path.some(q=>q.c===c&&q.r===r)));
@@ -283,7 +283,8 @@ function solve(cs,ws){
 
 /* ---------- 狀態 ---------- */
 let S=load('ws-state',null);
-if(S&&(!S.cols||!S.words||!KINDS[S.kind])) S=null;
+/* 改版前（可以斜著連）的舊盤面不再沿用，開新的一關 */
+if(S&&(!S.cols||!S.words||!KINDS[S.kind]||S.v!==2)) S=null;
 if(S){kind=S.kind; uid=1+Math.max(0,...S.cols.flat().map(t=>t.id));}
 let sel=[], hint=null, busy=false, size=60;
 const els=new Map();
@@ -292,15 +293,14 @@ const rest=()=>S.words.filter(w=>!S.found.includes(w));
 const word=()=>sel.map(id=>tileById(id).ch).join('');
 function tileById(id){for(const col of S.cols) for(const t of col) if(t.id===id) return t;}
 function posMap(){const m=new Map();S.cols.forEach((col,c)=>col.forEach((t,r)=>m.set(t.id,{c,r})));return m;}
-const adj=(a,b)=>Math.abs(a.c-b.c)<=1&&Math.abs(a.r-b.r)<=1;
 function say(t,cls=''){$('msg').textContent=t;$('msg').className='msg '+cls;}
 
 function newLevel(){
   const lv=lvOf(kind), words=levelWords(kind,lv);
-  S={kind,lv,words,found:[],rev:{},used:[],cols:build(words,lv)};
+  S={v:2,kind,lv,words,found:[],rev:{},used:[],cols:build(words)};
   S.rows=Math.max(...S.cols.map(c=>c.length));
   resetBoard(); persist();
-  say(lv===1&&kind==='common'?'用手指滑過相連的字母，拼出上面的單字':'');
+  say(lv===1?'用手指橫著滑過字母，拼出上面的單字':'');
 }
 function resetBoard(){
   sel=[]; hint=null; busy=false;
@@ -309,16 +309,17 @@ function resetBoard(){
 }
 function reshuffle(msg){
   const r=rest(); if(!r.length) return;
-  S.cols=build(r,S.lv); S.rows=Math.max(S.rows,...S.cols.map(c=>c.length));
+  S.cols=build(r); S.rows=Math.max(S.rows,...S.cols.map(c=>c.length));
   resetBoard(); persist(); if(msg) say(msg);
 }
 
 /* ---------- 畫面 ---------- */
 function drawSlots(){
   $('lvN').textContent=S.lv; $('kindL').textContent=KINDS[S.kind];
+  $('slots').classList.toggle('many',S.words.length>4);
   $('slots').innerHTML=S.words.map(w=>{
     const done=S.found.includes(w), n=done?w.length:(S.rev[w]||0);
-    return `<div class="slot${done?' done old':''}" data-w="${w}"${done?` title="再念一次"`:''}><span class="bx">${[...w].map((ch,i)=>`<i>${i<n?ch:''}</i>`).join('')}</span>${S.kind==='toeic'?`<span class="gl">${TOE[w]||''}</span>`:''}</div>`;
+    return `<div class="slot${done?' done old':''}" data-w="${w}"${done?` title="再念一次"`:''}><span class="bx">${[...w].map((ch,i)=>`<i>${i<n?ch:''}</i>`).join('')}</span>${S.kind==='toeic'?`<span class="gl">${short(TOE[w])}</span>`:''}</div>`;
   }).join('');
 }
 function layout(){
@@ -356,63 +357,70 @@ function paint(){
   $('pv').textContent=word();
 }
 function drawAll(){drawSlots();layout();}
+/* 上面格子只放第一個中文意思（去掉 n. v. 詞性），比較短 */
+function short(g){return (g||'').replace(/\b(?:n|v|adj|adv|prep|conj|pron|int)\.(?:\/(?:n|v|adj|adv)\.)*\s*/g,'').split(/[；;，,]/)[0].trim();}
 
 /* ---------- 滑動／點選 ---------- */
-function tileAt(x,y,strict){
-  const b=$('stage').getBoundingClientRect(), lx=x-b.left, ly=y-b.top;
-  const c=Math.floor(lx/size), rr=Math.floor(ly/size), r=S.rows-1-rr;
-  const t=S.cols[c]&&S.cols[c][r]; if(!t) return null;
-  if(strict){const dx=lx-(c+.5)*size, dy=ly-(rr+.5)*size; if(dx*dx+dy*dy>(size*.42)**2) return null;}
-  return t.id;
+/* 只能橫著滑：按下去那一排就是這次的那一排，手指上下飄一點沒關係。
+   選到的字母永遠照左到右排好；左到右或右到左拼出答案都算。 */
+function tileAt(x,y){
+  const b=$('stage').getBoundingClientRect();
+  const c=Math.floor((x-b.left)/size), r=S.rows-1-Math.floor((y-b.top)/size);
+  const t=S.cols[c]&&S.cols[c][r]; return t?t.id:null;
 }
-let down=false, moved=false, popOnUp=false;
-function add(id){
-  const pm=posMap();
-  if(sel.length>=2&&id===sel[sel.length-2]){sel.pop();}
-  else if(sel.includes(id)) sel=sel.slice(0,sel.indexOf(id)+1);
-  else if(sel.length&&adj(pm.get(sel[sel.length-1]),pm.get(id))) sel.push(id);
-  else sel=[id];
-  sfx.tap(sel.length); paint(); check();
-}
+let down=false, moved=false, tapEnd=0, drag=null, sayLater=null;
+function sortSel(){const pm=posMap(); sel.sort((a,b)=>pm.get(a).c-pm.get(b).c);}
 function check(){
-  const w=word();
-  if(w.length>=3&&rest().includes(w)){accept(w);return true;}
+  const w=word(); if(w.length<3) return false;
+  const r=rest(), t=r.includes(w)?w:r.includes(rev(w))?rev(w):null;
+  if(t){accept(t);return true;}
   return false;
 }
 const stage=$('stage');
 stage.addEventListener('pointerdown',e=>{
   if(busy||!$('ov').hidden) return;
   audio();
-  const id=tileAt(e.clientX,e.clientY,false);
+  const id=tileAt(e.clientX,e.clientY);
   if(id==null){sel=[];paint();return;}
   e.preventDefault(); try{stage.setPointerCapture(e.pointerId);}catch(_){}
-  down=true; moved=false; popOnUp=false;
-  if(sel.length&&id===sel[sel.length-1]){popOnUp=true;return;}
-  add(id);
+  const pm=posMap(), p=pm.get(id);
+  down=true; moved=false; tapEnd=0; drag={r:p.r,c0:p.c,last:p.c};
+  /* 點已選字母的頭或尾：放開時取消那一個 */
+  if(sel.length&&(id===sel[0]||id===sel[sel.length-1])){tapEnd=id===sel[sel.length-1]?1:-1;return;}
+  /* 一個一個點：同一排、緊貼左邊或右邊才接上，不然重新開始 */
+  const L=pm.get(sel[0]), R=pm.get(sel[sel.length-1]);
+  if(L&&L.r===p.r&&(p.c===R.c+1||p.c===L.c-1)) sel.push(id); else sel=[id];
+  sortSel(); sfx.tap(sel.length); paint(); check();
 });
 stage.addEventListener('pointermove',e=>{
-  if(!down||busy) return;
-  const id=tileAt(e.clientX,e.clientY,true);
-  if(id==null||id===sel[sel.length-1]) return;
-  moved=true; popOnUp=false;
-  const pm=posMap();
-  if(sel.length>=2&&id===sel[sel.length-2]){sel.pop();sfx.tap(sel.length);paint();return;}
-  if(!sel.includes(id)&&sel.length&&adj(pm.get(sel[sel.length-1]),pm.get(id))){sel.push(id);sfx.tap(sel.length);paint();check();}
+  if(!down||busy||!drag) return;
+  const b=stage.getBoundingClientRect();
+  const c=Math.max(0,Math.min(S.cols.length-1,Math.floor((e.clientX-b.left)/size)));
+  if(c===drag.last) return;
+  drag.last=c; moved=true; tapEnd=0;
+  const step=c>drag.c0?1:-1, ids=[];
+  for(let k=drag.c0;;k+=step){const t=S.cols[k]&&S.cols[k][drag.r]; if(!t) break; ids.push(t.id); if(k===c) break;}
+  if(ids.join()===sel.join()) return;
+  sel=ids; sortSel(); sfx.tap(sel.length); paint(); check();
 });
+/* 念單字放在手指放開的時候：手機只允許「放開」這個動作發出語音 */
+function flushSay(){if(sayLater){speak(sayLater);sayLater=null;}}
 const up=()=>{
-  if(!down) return; down=false;
+  flushSay();
+  if(!down) return; down=false; drag=null;
   if(busy) return;
-  if(popOnUp&&!moved){sel.pop();paint();return;}
+  if(tapEnd&&!moved){tapEnd>0?sel.pop():sel.shift(); paint(); return;}
   if(moved&&sel.length) miss();
 };
 stage.addEventListener('pointerup',up);
-stage.addEventListener('pointercancel',()=>{down=false;});
+stage.addEventListener('pointercancel',()=>{flushSay();down=false;drag=null;});
 /* 滑完放開卻不是答案：說明原因，清掉 */
 function miss(){
   const w=word();
   if(w.length>=2){
-    if(S.found.includes(w)) say('這個字已經找到了');
-    else if(w.length>=3&&CSET.has(w)&&!NOPE.has(w)) say(`${w.toUpperCase()} 是英文字，但不是這一關要找的`);
+    const real=[w,rev(w)].find(x=>x.length>=3&&(CSET.has(x)||isT(x))&&!NOPE.has(x));
+    if(S.found.includes(w)||S.found.includes(rev(w))) say('這個字已經找到了');
+    else if(real){say(`${real.toUpperCase()} 是英文字，但不是這一關要找的`); speak(real);}
     else say('不是這一關的字，再試試看');
     sfx.soft(); const pv=$('pv'); pv.classList.remove('bad'); void pv.offsetWidth; pv.classList.add('bad');
   }
@@ -421,7 +429,7 @@ function miss(){
 
 const PRAISE=['答對了','太棒了','好厲害','找到了','很好'];
 function accept(w){
-  const ids=sel.slice(); busy=true; down=false;
+  const ids=sel.slice(), inTouch=down; busy=true; down=false;
   ids.forEach(id=>els.get(id)?.classList.add('gone'));
   S.found.push(w); hint=null;
   if(S.kind==='toeic'&&isT(w)){
@@ -431,7 +439,7 @@ function accept(w){
   }
   drawSlots();
   const sl=$('slots').querySelector(`[data-w="${w}"]`); sl?.classList.remove('old');
-  sfx.ok(); speak(w);
+  sfx.ok(); if(inTouch) sayLater=w; else speak(w);
   say(`${pickOne(PRAISE)}！${w.toUpperCase()}`+(S.kind==='toeic'&&TOE[w]?`：${TOE[w]}`:''),'ok');
   setTimeout(()=>{
     S.cols=S.cols.map(col=>col.filter(t=>!ids.includes(t.id)));
@@ -481,15 +489,17 @@ const CREDIT='<p class="credit">多益字表：<a href="https://www.newgeneralse
 const kindSel=()=>`<div class="row"><label for="kind">單字</label><select id="kind">${Object.entries(KINDS).map(([k,v])=>`<option value="${k}"${k===kind?' selected':''}>${v}（第 ${lvOf(k)} 關${k==='toeic'?'，附中文意思':''}）</option>`).join('')}</select></div>`;
 function begin(){
   audio(); startMusic(); closeCard();
+  /* 先用按鈕這一下「解鎖」語音，之後滑對才念得出來（手機的規定） */
+  try{if('speechSynthesis' in window){const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u);}}catch(e){}
   const k=$('kind')?$('kind').value:kind;
-  if(k!==kind||!S){kind=k; save('ws-kind',kind); newLevel();}
+  if(k!==kind||!S){kind=k; save('ws-kind2',kind); newLevel();}
   else {resetBoard();}
 }
 function intro(){
   card(`<h3>英文單字闖關</h3>
-    <p>用手指<b style="color:var(--gold)">滑過相連的字母</b>，拼出上面的英文單字</p>
-    <div class="demo"><i class="on">c</i><i class="on">a</i><i class="on">t</i><i>s</i></div>
-    <ol><li>上下、左右、斜的，相鄰的字母都可以連</li><li>拼對了，字母會消失，上面的字母會掉下來</li><li>滑不好也可以一個一個點字母</li><li>想不出來按「提示」，字母會發亮告訴你從哪裡開始</li><li>不計時，慢慢玩</li></ol>
+    <p>用手指<b style="color:var(--gold)">橫著滑過字母</b>，拼出上面的英文單字</p>
+    <div class="demo"><i>s</i><i class="on">f</i><i class="on">e</i><i class="on">e</i><i>t</i></div>
+    <ol><li>只能橫著滑，左到右、右到左都可以</li><li>哪一個字先找都可以，沒有順序</li><li>拼對了會念出這個字，字母消失，上面的字母會掉下來</li><li>滑不好也可以一個一個點字母</li><li>想不出來按「提示」，字母會發亮告訴你從哪裡開始</li><li>不計時，慢慢玩</li></ol>
     ${kindSel()}
     <button class="btn" id="start">開始（音樂會一起播放）</button>
     ${KINDS.toeic?CREDIT:''}`);
@@ -521,9 +531,9 @@ $('menu').addEventListener('click',()=>{if(!busy||$('ov').hidden) menu();});
 addEventListener('resize',()=>{if(S) layout();});
 
 /* 測試用（不影響遊戲） */
-window.__ws={get S(){return S},build,solve,paths,levelWords,dims,get sel(){return sel},get hint(){return hint}};
+window.__ws={get S(){return S},build,solve,paths,levelWords,short,get sel(){return sel},get hint(){return hint},get kind(){return kind}};
 if(S){drawAll(); welcomeBack();}
-else {kind=load('ws-kind',kind); S=null; $('lvN').textContent=lvOf(kind); $('kindL').textContent=KINDS[kind]; intro();}
+else {S=null; $('lvN').textContent=lvOf(kind); $('kindL').textContent=KINDS[kind]; intro();}
 /* 網頁 App：第一次打開後可離線玩 */
 try{if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});}catch(e){}
 }
