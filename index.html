@@ -47,6 +47,11 @@ header{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .slots.many .gl{font-size:15px;max-width:150px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .gl{font-size:15px;color:var(--gold);line-height:1.3;max-width:260px;text-align:center}
 .slot.done .gl{color:var(--dim)}
+.kk{font:400 15px/1.25 "Segoe UI","Noto Sans","Lucida Sans Unicode","Arial Unicode MS",system-ui,sans-serif;color:#cfe9dc;letter-spacing:.3px;white-space:nowrap}
+.gl .kk{margin-left:6px;line-height:1}.slot.done .gl{max-width:none;white-space:nowrap}
+.slots.tight{gap:2px 12px;margin:6px 0 0}.slots.tight .slot{gap:1px}.slots.tight .bx{gap:2px}.slots.tight .bx i{width:21px;height:26px;font-size:17px}.slots.tight .gl{line-height:1.15}
+.slots.many .gl .kk{font-size:14px;margin-left:4px}
+.found em.kk{font:400 14px/1 "Segoe UI","Noto Sans","Lucida Sans Unicode","Arial Unicode MS",system-ui,sans-serif;font-style:normal;color:#cfe9dc;margin-left:6px}
 @keyframes pop{from{transform:translateY(-10px) scale(.6);opacity:0}}
 .pv{height:54px;display:flex;justify-content:center;align-items:center;gap:4px;font:700 38px/1 Fredoka,sans-serif;color:var(--gold);text-transform:uppercase;letter-spacing:2px}
 .pv.bad{animation:shake .4s;color:#ffb199}
@@ -118,6 +123,7 @@ input[type=range]{width:160px;accent-color:var(--gold)}
 
 <script src="common.js"></script>
 <script src="toeic.js"></script>
+<script src="kk.js"></script>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -129,6 +135,8 @@ const NOPE=new Set(('jan feb mar apr jun jul aug sep sept oct nov dec mon tue we
 'ohio iowa utah iran iraq rome arab nasa kong hong peru cuba asia york san texas london canada china france europe india japan africa mexico italy spain boston paris jersey vegas kansas israel oregon hawaii dakota diego dallas alaska korea austin miami wales brazil sydney maine sweden nevada denver czech idaho oxford taiwan greece guinea egypt norway puerto poland tampa berlin dublin sierra santa costa').split(' '));
 const RANK=new Map(COMMON.map((w,i)=>[w,i])), CSET=new Set(COMMON);
 const TOE=typeof TOEIC==='object'?TOEIC:{}, TL=Object.keys(TOE), isT=w=>w in TOE;
+/* KK 音標（kk.js）；沒有就不顯示 */
+const KKD=typeof KK==='object'?KK:{}, kkOf=w=>KKD[w]?`[${KKD[w]}]`:'';
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
 const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 let book=load('wc-book',{}), learned=new Set(load('wc-learned',[]));
@@ -358,7 +366,9 @@ const rest=()=>S.words.filter(w=>!S.found.includes(w));
 const word=()=>sel.map(id=>tileById(id).ch).join('');
 function tileById(id){for(const col of S.cols) for(const t of col) if(t.id===id) return t;}
 function posMap(){const m=new Map();S.cols.forEach((col,c)=>col.forEach((t,r)=>m.set(t.id,{c,r})));return m;}
-function say(t,cls=''){$('msg').textContent=t;$('msg').className='msg '+cls;}
+function say(t,cls=''){const m=$('msg');m.textContent=t;m.className='msg '+cls;m.style.fontSize='';
+  /* 字太多會變兩行、把棋盤往下擠：先縮小字，盡量維持一行 */
+  for(const f of [17,15]){if(m.scrollHeight<=40) break; m.style.fontSize=f+'px';}}
 
 function newLevel(){
   const lv=lvOf(kind), words=levelWords(kind,lv);
@@ -384,13 +394,16 @@ function drawSlots(){
   $('slots').classList.toggle('many',S.words.length>4);
   $('slots').innerHTML=S.words.map(w=>{
     const done=S.found.includes(w), n=done?w.length:(S.rev[w]||0);
-    return `<div class="slot${done?' done old':''}" data-w="${w}"${done?` title="再念一次"`:''}><span class="bx">${[...w].map((ch,i)=>`<i>${i<n?ch:''}</i>`).join('')}</span>${S.kind==='toeic'?`<span class="gl">${short(TOE[w])}</span>`:''}</div>`;
+    return `<div class="slot${done?' done old':''}" data-w="${w}"${done?` title="再念一次"`:''}><span class="bx">${[...w].map((ch,i)=>`<i>${i<n?ch:''}</i>`).join('')}</span>${S.kind==='toeic'?`<span class="gl">${short(TOE[w])}${done&&KKD[w]?`<span class="kk">${kkOf(w)}</span>`:''}</span>`:''}</div>`;
   }).join('');
 }
 function layout(){
   const cols=S.cols.length, area=$('area'), W=area.clientWidth;
   /* 可用高度＝螢幕高度扣掉上面格子、按鈕等其他部分 */
-  const other=document.querySelector('.app').offsetHeight-area.offsetHeight;
+  const sl=$('slots'), oth=()=>document.querySelector('.app').offsetHeight-area.offsetHeight;
+  sl.classList.remove('tight'); let other=oth();
+  /* 上面格子太多行、棋盤塞不下時，把格子排緊一點 */
+  if(innerHeight-other-12<36*S.rows){sl.classList.add('tight'); other=oth();}
   const Hmax=Math.max(200,innerHeight-other-6);
   size=Math.max(36,Math.min(80,Math.floor(W/cols),Math.floor((Hmax-6)/S.rows)));
   const st=$('stage'); st.style.width=size*cols+'px'; st.style.height=size*S.rows+'px';
@@ -529,7 +542,7 @@ function accept(w){
   drawSlots();
   const sl=$('slots').querySelector(`[data-w="${w}"]`); sl?.classList.remove('old');
   sfx.ok(); if(inTouch) sayLater=w; else speak(w);
-  say(`${pickOne(PRAISE)}！${w.toUpperCase()}`+(S.kind==='toeic'&&TOE[w]?`：${TOE[w]}`:''),'ok');
+  say(`${pickOne(PRAISE)}！${w.toUpperCase()}`+(S.kind==='toeic'&&TOE[w]?` ${kkOf(w)}：${TOE[w]}`:''),'ok');
   setTimeout(()=>{
     S.cols=S.cols.map(col=>col.filter(t=>!ids.includes(t.id)));
     sel=[]; layout(); persist();
@@ -547,7 +560,7 @@ function win(){
   card(`<h3>第 ${done.lv} 關 過關！</h3>
     <div class="big">🎉</div>
     <p>這一關的單字（點一下會念）</p>
-    <div class="found">${done.words.map(w=>`<span data-say="${w}">${w}${done.kind==='toeic'&&TOE[w]?`<em>${TOE[w]}</em>`:''}</span>`).join('')}</div>
+    <div class="found">${done.words.map(w=>`<span data-say="${w}">${w}${done.kind==='toeic'&&TOE[w]?`<em class="kk">${kkOf(w)}</em><em>${TOE[w]}</em>`:''}</span>`).join('')}</div>
     <button class="btn" id="go">下一關</button>`);
   $('go').addEventListener('click',()=>{closeCard();newLevel();});
 }
@@ -620,7 +633,7 @@ $('menu').addEventListener('click',()=>{if(!busy||$('ov').hidden) menu();});
 addEventListener('resize',()=>{if(S) layout();});
 
 /* 測試用（不影響遊戲） */
-window.__ws={get S(){return S},build,gen,grade,solve,paths,levelWords,short,get sel(){return sel},get hint(){return hint},get kind(){return kind}};
+window.__ws={get S(){return S},build,gen,grade,solve,paths,levelWords,short,get sel(){return sel},get hint(){return hint},get kind(){return kind},accept,win,set sel(v){sel=v}};
 if(S){drawAll(); welcomeBack();}
 else {S=null; $('lvN').textContent=lvOf(kind); $('kindL').textContent=KINDS[kind]; intro();}
 /* 網頁 App：第一次打開後可離線玩 */
