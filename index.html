@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>英文單字闖關</title>
-<meta name="claude:search" content="英文單字闖關遊戲：用手指橫著滑過字母方塊拼出多益英文單字（左到右、右到左都可以，哪個字先找都可以，拼對會念出發音），拼對的方塊消失、上面的方塊往下掉，一關一關闖。字大、不計時，有提示、重新排列、多益單字模式（附中文意思與發音）、背景音樂。另附打字玩法的英文單字接龍。Word stack swipe puzzle.">
+<meta name="claude:search" content="英文單字闖關遊戲：用手指橫著或直著滑過字母方塊拼出多益英文單字（左右上下都可以但不能轉彎，有些字要先消掉別的字才會接起來，拼對會念出發音），拼對的方塊消失、上面的方塊往下掉，一關一關闖。字大、不計時，有提示、重新排列、多益單字模式（附中文意思與發音）、背景音樂。另附打字玩法的英文單字接龍。Word stack swipe puzzle.">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#17513d">
 <meta name="mobile-web-app-capable" content="yes">
@@ -215,14 +215,70 @@ function levelWords(k,lv){
   return choose(COMMON.filter(w=>w.length>=lo&&w.length<=hi&&RANK.get(w)<top&&/^[a-z]+$/.test(w)&&!NOPE.has(w)),n);
 }
 
-/* ---------- 排盤：每個字都橫著放，哪個先消都不會卡 ----------
+/* ---------- 排盤（備用的舊做法）：每個字都橫著放，哪個先消都不會卡 ----------
    盤面是一排一排的直行，每行由下往上疊。消掉字母後，上面的會往下掉。
    每個字都放在「平台」上：最底下一整排是平台，放了一個字之後，
    這個字的正上方變成新的平台，左右剩下的空位也還是平台。
    上面的字永遠完整落在下面那個字的範圍內，所以下面的字先消掉，
    上面的字整個一起往下掉，不會斷開；字跟字不分先後。 */
 let uid=1;
-function build(words){
+/* ---------- 排盤（新）：橫的、直的都有，有些字一開始是斷開的 ----------
+   倒著做：從空盤面開始，一個字一個字「插進去」。插在中間時，上面的字母
+   會被頂高，原本接好的字就斷開了；要先把插進來的字消掉，掉下來才會接回去。
+   做好之後把「所有可能的消除順序」都試過，只要有一種順序會卡死就重做，
+   所以玩的人不管先找哪個字都不會卡住。 */
+const HMAX=8;
+/* 每關至少幾個字一開始是斷開的 */
+const hideOf=lv=>lv<=2?1:lv<=6?2:3;
+function gen(words,cols){
+  const cs=Array.from({length:cols},()=>[]); let nv=0;
+  for(const w0 of shuffle(words)){
+    const w=Math.random()<.5?rev(w0):w0, n=w.length, h=cs.map(c=>c.length), H=[], V=[];
+    if(n<=cols) for(let c=0;c+n<=cols;c++){
+      let m=HMAX; for(let i=0;i<n;i++){ if(h[c+i]>=HMAX){m=-1;break;} m=Math.min(m,h[c+i]); }
+      for(let r=0;r<=m;r++) H.push({v:0,c,r});
+    }
+    for(let c=0;c<cols;c++) if(h[c]+n<=HMAX) for(let r=0;r<=h[c];r++) V.push({v:1,c,r});
+    if(!H.length&&!V.length) return null;
+    const o=pickOne(V.length&&(!H.length||Math.random()<.4)?V:H);
+    const ts=[...w].map(ch=>({id:uid++,ch}));
+    if(o.v){ cs[o.c].splice(o.r,0,...ts); nv++; }
+    else ts.forEach((t,i)=>cs[o.c+i].splice(o.r,0,t));
+  }
+  while(cs.length&&!cs[0].length) cs.shift();
+  while(cs.length&&!cs[cs.length-1].length) cs.pop();
+  return {cs,nv};
+}
+/* 把所有消除順序都走一遍：有死路回傳 null，不然回傳一開始斷開的字數 */
+function grade(cs,words){
+  const seen=new Set(); let budget=5000, ok=true;
+  const rec=(cs,ws)=>{
+    if(!ws.length||!ok) return;
+    const key=cs.map(c=>c.map(t=>t.ch).join('')).join('|')+'#'+ws.join(',');
+    if(seen.has(key)) return; seen.add(key);
+    if(--budget<0) throw 0;
+    let any=false;
+    for(let i=0;i<ws.length&&ok;i++) for(const p of paths(cs,ws[i])){ any=true; rec(without(cs,p),ws.filter((_,j)=>j!==i)); if(!ok) return; }
+    if(!any) ok=false;
+  };
+  try{rec(cs,words);}catch(e){return null;}
+  return ok?words.length-words.filter(w=>paths(cs,w).length).length:null;
+}
+function build(words,lv=1){
+  const maxLen=Math.max(...words.map(w=>w.length)), L=words.join('').length;
+  const cols=Math.max(maxLen,L>36?8:7);
+  let need=Math.min(hideOf(lv),words.length-2);
+  for(let a=0;a<900;a++){
+    if(a&&a%300===0) need=Math.max(0,need-1);
+    const g=gen(words,cols); if(!g) continue;
+    if(g.nv<1||g.nv>=words.length) continue;
+    const hid=grade(g.cs,words);
+    if(hid!==null&&hid>=need&&words.length-hid>=2) return g.cs;
+  }
+  build.flat=(build.flat||0)+1; return buildFlat(words);
+}
+/* 備用：全部橫的（舊做法） */
+function buildFlat(words){
   const maxLen=Math.max(...words.map(w=>w.length)), L=words.join('').length;
   /* 最多 8 行寬：兩個字常常並排在同一排，要自己看出哪裡斷開 */
   const cols=Math.max(maxLen,Math.min(8,Math.ceil(L/3.2)));
@@ -250,10 +306,16 @@ function build(words){
 }
 
 /* ---------- 解題（檢查會不會卡住、給提示用） ----------
-   只找橫的：同一排連續的字母，左到右或右到左拼得出來。
-   回傳的格子照拼字順序排（右到左的字，第一格在右邊）。 */
+   找橫的和直的直線（不能轉彎），兩個方向拼都算。
+   回傳的格子照拼字順序排（倒著拼的字，第一格在另一頭）。 */
 function paths(cs,w){
   const out=[], n=w.length, rw=rev(w), H=Math.max(0,...cs.map(c=>c.length));
+  /* 直的：同一行連續的字母，由下往上或由上往下 */
+  cs.forEach((col,c)=>{for(let r=0;r+n<=col.length;r++){
+    let s=''; for(let i=0;i<n;i++) s+=col[r+i].ch;
+    const cells=Array.from({length:n},(_,i)=>({c,r:r+i}));
+    if(s===w) out.push(cells); else if(s===rw) out.push(cells.reverse());
+  }});
   for(let r=0;r<H;r++) for(let c=0;c+n<=cs.length;c++){
     let s='';
     for(let i=0;i<n;i++){const t=cs[c+i][r]; if(!t){s=null;break;} s+=t.ch;}
@@ -284,7 +346,7 @@ function solve(cs,ws){
 /* ---------- 狀態 ---------- */
 let S=load('ws-state',null);
 /* 改版前（可以斜著連）的舊盤面不再沿用，開新的一關 */
-if(S&&(!S.cols||!S.words||!KINDS[S.kind]||S.v!==2)) S=null;
+if(S&&(!S.cols||!S.words||!KINDS[S.kind]||!(S.v>=2))) S=null;
 if(S){kind=S.kind; uid=1+Math.max(0,...S.cols.flat().map(t=>t.id));}
 let sel=[], hint=null, busy=false, size=60;
 const els=new Map();
@@ -297,10 +359,10 @@ function say(t,cls=''){$('msg').textContent=t;$('msg').className='msg '+cls;}
 
 function newLevel(){
   const lv=lvOf(kind), words=levelWords(kind,lv);
-  S={v:2,kind,lv,words,found:[],rev:{},used:[],cols:build(words)};
+  S={v:3,kind,lv,words,found:[],rev:{},used:[],cols:build(words,lv)};
   S.rows=Math.max(...S.cols.map(c=>c.length));
   resetBoard(); persist();
-  say(lv===1?'用手指橫著滑過字母，拼出上面的單字':'');
+  say(lv===1?'橫的、直的都可以滑，但不能轉彎':'');
 }
 function resetBoard(){
   sel=[]; hint=null; busy=false;
@@ -309,7 +371,7 @@ function resetBoard(){
 }
 function reshuffle(msg){
   const r=rest(); if(!r.length) return;
-  S.cols=build(r); S.rows=Math.max(S.rows,...S.cols.map(c=>c.length));
+  S.cols=build(r,S.lv); S.rows=Math.max(S.rows,...S.cols.map(c=>c.length));
   resetBoard(); persist(); if(msg) say(msg);
 }
 
@@ -327,7 +389,7 @@ function layout(){
   /* 可用高度＝螢幕高度扣掉上面格子、按鈕等其他部分 */
   const other=document.querySelector('.app').offsetHeight-area.offsetHeight;
   const Hmax=Math.max(200,innerHeight-other-6);
-  size=Math.max(40,Math.min(80,Math.floor(W/cols),Math.floor((Hmax-6)/S.rows)));
+  size=Math.max(36,Math.min(80,Math.floor(W/cols),Math.floor((Hmax-6)/S.rows)));
   const st=$('stage'); st.style.width=size*cols+'px'; st.style.height=size*S.rows+'px';
   const live=new Set();
   S.cols.forEach((col,c)=>col.forEach((t,r)=>{
@@ -361,15 +423,16 @@ function drawAll(){drawSlots();layout();}
 function short(g){return (g||'').replace(/\b(?:n|v|adj|adv|prep|conj|pron|int)\.(?:\/(?:n|v|adj|adv)\.)*\s*/g,'').split(/[；;，,]/)[0].trim();}
 
 /* ---------- 滑動／點選 ---------- */
-/* 只能橫著滑：按下去那一排就是這次的那一排，手指上下飄一點沒關係。
-   選到的字母永遠照左到右排好；左到右或右到左拼出答案都算。 */
+/* 橫的或直的直線，不能轉彎：從按下去的字母開始，手指往哪個方向走得比較多，
+   就沿那個方向選過去（中間不能有空格）。左右上下哪個方向拼出答案都算。 */
 function tileAt(x,y){
   const b=$('stage').getBoundingClientRect();
   const c=Math.floor((x-b.left)/size), r=S.rows-1-Math.floor((y-b.top)/size);
   const t=S.cols[c]&&S.cols[c][r]; return t?t.id:null;
 }
 let down=false, moved=false, tapEnd=0, drag=null, sayLater=null;
-function sortSel(){const pm=posMap(); sel.sort((a,b)=>pm.get(a).c-pm.get(b).c);}
+/* 選到的字母排好：橫的左到右、直的上到下 */
+function sortSel(){const pm=posMap(); sel.sort((a,b)=>{const p=pm.get(a),q=pm.get(b);return p.c-q.c||q.r-p.r;});}
 function check(){
   const w=word(); if(w.length<3) return false;
   const r=rest(), t=r.includes(w)?w:r.includes(rev(w))?rev(w):null;
@@ -384,22 +447,28 @@ stage.addEventListener('pointerdown',e=>{
   if(id==null){sel=[];paint();return;}
   e.preventDefault(); try{stage.setPointerCapture(e.pointerId);}catch(_){}
   const pm=posMap(), p=pm.get(id);
-  down=true; moved=false; tapEnd=0; drag={r:p.r,c0:p.c,last:p.c};
+  down=true; moved=false; tapEnd=0; drag={c0:p.c,r0:p.r,key:'0'};
   /* 點已選字母的頭或尾：放開時取消那一個 */
   if(sel.length&&(id===sel[0]||id===sel[sel.length-1])){tapEnd=id===sel[sel.length-1]?1:-1;return;}
-  /* 一個一個點：同一排、緊貼左邊或右邊才接上，不然重新開始 */
-  const L=pm.get(sel[0]), R=pm.get(sel[sel.length-1]);
-  if(L&&L.r===p.r&&(p.c===R.c+1||p.c===L.c-1)) sel.push(id); else sel=[id];
+  /* 一個一個點：緊貼頭或尾才接上（已經選兩個以上就只能順著同一個方向），不然重新開始 */
+  const A=pm.get(sel[0]), B=pm.get(sel[sel.length-1]);
+  const d=sel.length>1?(A.r===B.r?'h':'v'):null;
+  const adj=Q=>Q&&((d!=='v'&&Q.r===p.r&&Math.abs(Q.c-p.c)===1)||(d!=='h'&&Q.c===p.c&&Math.abs(Q.r-p.r)===1));
+  if(adj(A)||adj(B)) sel.push(id); else sel=[id];
   sortSel(); sfx.tap(sel.length); paint(); check();
 });
 stage.addEventListener('pointermove',e=>{
   if(!down||busy||!drag) return;
   const b=stage.getBoundingClientRect();
-  const c=Math.max(0,Math.min(S.cols.length-1,Math.floor((e.clientX-b.left)/size)));
-  if(c===drag.last) return;
-  drag.last=c; moved=true; tapEnd=0;
-  const step=c>drag.c0?1:-1, ids=[];
-  for(let k=drag.c0;;k+=step){const t=S.cols[k]&&S.cols[k][drag.r]; if(!t) break; ids.push(t.id); if(k===c) break;}
+  const dx=(e.clientX-b.left)/size-(drag.c0+.5), dy=(S.rows-(e.clientY-b.top)/size)-(drag.r0+.5);
+  const hz=Math.abs(dx)>=Math.abs(dy), k=Math.round(hz?dx:dy), key=k?(hz?'h':'v')+k:'0';
+  if(key===drag.key) return;
+  drag.key=key; moved=true; tapEnd=0;
+  const ids=[], st=Math.sign(k);
+  for(let i=0;;i+=st){
+    const c=drag.c0+(hz?i:0), r=drag.r0+(hz?0:i), t=S.cols[c]&&S.cols[c][r];
+    if(!t) break; ids.push(t.id); if(i===k) break;
+  }
   if(ids.join()===sel.join()) return;
   sel=ids; sortSel(); sfx.tap(sel.length); paint(); check();
 });
@@ -497,9 +566,9 @@ function begin(){
 }
 function intro(){
   card(`<h3>英文單字闖關</h3>
-    <p>用手指<b style="color:var(--gold)">橫著滑過字母</b>，拼出上面的英文單字</p>
+    <p>用手指<b style="color:var(--gold)">橫著或直著滑過字母</b>，拼出上面的英文單字</p>
     <div class="demo"><i>s</i><i class="on">f</i><i class="on">e</i><i class="on">e</i><i>t</i></div>
-    <ol><li>只能橫著滑，左到右、右到左都可以</li><li>哪一個字先找都可以，沒有順序</li><li>拼對了會念出這個字，字母消失，上面的字母會掉下來</li><li>滑不好也可以一個一個點字母</li><li>想不出來按「提示」，字母會發亮告訴你從哪裡開始</li><li>不計時，慢慢玩</li></ol>
+    <ol><li>左右上下都可以滑，但要一直線，不能轉彎</li><li>有些字一開始是斷開的：先消掉卡在中間的字，上面的字母掉下來就接起來了</li><li>哪一個字先找都可以，不會卡死</li><li>拼對了會念出這個字，字母消失，上面的字母會掉下來</li><li>滑不好也可以一個一個點字母</li><li>想不出來按「提示」，字母會發亮告訴你從哪裡開始</li><li>不計時，慢慢玩</li></ol>
     ${kindSel()}
     <button class="btn" id="start">開始（音樂會一起播放）</button>
     ${KINDS.toeic?CREDIT:''}`);
@@ -531,7 +600,7 @@ $('menu').addEventListener('click',()=>{if(!busy||$('ov').hidden) menu();});
 addEventListener('resize',()=>{if(S) layout();});
 
 /* 測試用（不影響遊戲） */
-window.__ws={get S(){return S},build,solve,paths,levelWords,short,get sel(){return sel},get hint(){return hint},get kind(){return kind}};
+window.__ws={get S(){return S},build,gen,grade,solve,paths,levelWords,short,get sel(){return sel},get hint(){return hint},get kind(){return kind}};
 if(S){drawAll(); welcomeBack();}
 else {S=null; $('lvN').textContent=lvOf(kind); $('kindL').textContent=KINDS[kind]; intro();}
 /* 網頁 App：第一次打開後可離線玩 */
